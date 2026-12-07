@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# Runtime folders of a local install (see docs/DEVELOPMENT_PLAN.md §6)
+data/
+output/
+backups/

@@ -1,0 +1,20 @@
+name: Docs
+
+# Checks that docs/traceability.csv matches docs/REQUIREMENTS.md and docs/VV_PLAN.md and that every
+# need is covered by a requirement and a validation activity (docs/VV_PLAN.md §4).
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  traceability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/build_traceability.py --check
