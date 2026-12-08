@@ -80,9 +80,17 @@ table:
     timestamp:        { column: "Time", type: datetime }
     meter_wavelength: { column: "Meter λ (nm)", type: number }
 # Columns not listed are kept as attributes (IMP-10).
+
+# Optional: which rows are the laser's zero reading (MET-09), and whether to subtract it.
+zero_reading:
+  set_point: 0
+  subtract: false
 ```
 
 ## 3. Illustrative example file
+
+A complete example file and its mapping are in
+[`examples/`](../examples/README.md).
 
 ```text
 System: Example Confocal 1

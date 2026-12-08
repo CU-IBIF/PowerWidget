@@ -54,6 +54,7 @@ Terms used below:
 | MDA-04 | The system shall warn when the power meter's wavelength setting differs from the laser line by more than a configurable tolerance (default 5 nm), and when the meter's calibration date is older than a configurable interval (default 12 months) at the time of measurement. | S | UN-04, UN-05 | U |
 | MDA-05 | The user shall be able to enter or override any metadata value of a session (e.g. operator, objective, a missing serial), and the system shall record for each value whether it came from the file, the profile, or the user [PSF IMP-05]. | M | UN-02, UN-12 | U, I |
 | MDA-06 | Instrument names and identifiers shall follow the same conventions as PSFWidget profiles, so that results can be joined across QA tools. | S | UN-13 | R |
+| MDA-07 | The system shall flag a session whose power meter or sensor serial differs from the previous session of the same microscope, show the change on the LJ chart, and offer to record it as an event (and re-baseline), since a different or recalibrated sensor can shift readings without any change in the laser. | S | UN-07, UN-12 | U, V |
 
 ## 3. Power metrics (MET)
 
@@ -70,6 +71,7 @@ each session. Computation is deterministic and uses double precision.
 | MET-06 | **Noise floor and range checks:** readings below a configurable noise floor (default 0.001 mW) or flagged by the meter as over-range shall be excluded from metrics and counted. | S | UN-04, UN-03 | U |
 | MET-07 | **Missing lasers:** a laser that is in the profile but has no readings in a session shall be reported as *not measured*, not as zero power. | M | UN-05 | U |
 | MET-08 | Every metric shall be stored with its unit, the number of readings used, and the settings used to compute it. | M | UN-02, UN-12 | I |
+| MET-09 | **Zero reading:** a reading taken with the laser off or at 0 % set point, where the file has one, shall be stored and reported as the zero offset of that laser's session; whether it is subtracted from the other readings is a mapping setting (default: not subtracted), recorded with the metrics. | S | UN-04 | U |
 
 ## 4. Tracking and statistical process control (TRK)
 
@@ -86,6 +88,7 @@ each session. Computation is deterministic and uses double precision.
 | TRK-09 | The LJ chart shall show spec limits (e.g. minimum power at sample) together with the statistical limits [PSF TRK-08]. | S | UN-06 | S |
 | TRK-10 | The system shall report a trend summary per metric: slope over the last N sessions (default 10) as % change per month, and the projected date at which the power reaches the lower spec limit if the trend continues. | S | UN-04, UN-06 | U |
 | TRK-11 | The system shall support database backup and export or import (CSV and XLSX of readings and metrics), to move results between machines [PSF TRK-10]. | S | UN-12 | I |
+| TRK-12 | The system shall mark a laser as **overdue** on the overview and in the QA status file (REP-08) when it has no valid session within a configurable interval (set per microscope in the instrument profile, default 30 days). | S | UN-05, UN-14 | U, S |
 
 **Default spec limits** (per laser, editable in the profile): power at the
 reference set point ≥ the profile's specified minimum; power within ±20 % of
@@ -117,6 +120,7 @@ points to confirm with the facility (open question Q6).
 | UI-04 | The core shall be importable as a documented **Python API**; the web interface and CLI shall be thin layers over it [PSF UI-05]. | M | UN-11 | R |
 | UI-05 | Charts in the web interface shall be interactive (hover shows session date, value, status, and file name; zoom on the date axis) and downloadable as PNG and their data as CSV. | S | UN-06 | S |
 | UI-06 | Every action that writes a record (ingest, override, exclusion, event, approval) shall ask for the operator's name once per browser session and attach it to the record (QA-01). | M | UN-12 | S |
+| UI-07 | The Python API shall provide a lookup of the measured power for a microscope, laser, and set point at a given date (the latest valid session on or before that date, with its date and status), so that PSFWidget can show the laser power at the time of a bead acquisition next to its intensity trends. | C | UN-09, UN-13 | U, I |
 
 ## 7. Automation (AUT)
 
