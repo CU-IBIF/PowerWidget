@@ -10,7 +10,7 @@ dist/
 .coverage
 htmlcov/
 # Runtime folders of a local install (see docs/DEVELOPMENT_PLAN.md §6)
-data/
+/data/
 output/
 backups/
 coverage.xml
