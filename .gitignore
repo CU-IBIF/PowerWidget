@@ -13,3 +13,5 @@ htmlcov/
 data/
 output/
 backups/
+coverage.xml
+/out/

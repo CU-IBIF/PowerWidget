@@ -1,0 +1,2 @@
+# Keep vendor files byte-for-byte: their SHA-256 is part of the record (QA-04).
+tests/data/** -text

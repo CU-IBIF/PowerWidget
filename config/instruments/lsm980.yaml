@@ -1,0 +1,41 @@
+# Zeiss LSM 980 (instrument id as in PSFWidget's examples/profiles/lsm980.toml, MDA-06).
+version: 1
+id: lsm980
+name: Zeiss LSM 980
+psfwidget_profile: lsm980
+
+# IANA time zone of the PC that writes the power files. Not yet confirmed
+# (DEVELOPMENT_PLAN Q13); until it is set, times stay local and are flagged.
+timezone: null
+
+# Files are read with the built-in Thorlabs PM400 mapping.
+mapping: thorlabs_pm400_opm
+
+# Meter wavelength may differ from the nominal line by this much and still
+# identify the laser (e.g. a 638 nm setting for the 639 nm diode).
+wavelength_tolerance_nm: 5
+
+# One file per laser: files whose capture starts are within this many minutes
+# of the previous one belong to the same session.
+session_gap_minutes: 60
+
+power_meter:
+  console: Thorlabs PM400
+  sensor_model: S170C
+  sensor_serial: "1925510"
+
+# Lines in the power files of 2026-12-07: 405, 445, 488, 514, 639 nm.
+# 561 nm is in PSFWidget's lsm980 profile but not in those files: confirm
+# whether it is installed and should be measured (DEVELOPMENT_PLAN Q15).
+# spec_min_mw: specified minimum power at the measurement plane (Q6), not yet known.
+lasers:
+  - { id: "405", wavelength_nm: 405, aliases: ["405 nm", "L405"], spec_min_mw: null }
+  - { id: "445", wavelength_nm: 445, aliases: ["445 nm", "L445"], spec_min_mw: null }
+  - { id: "488", wavelength_nm: 488, aliases: ["488 nm", "L488"], spec_min_mw: null }
+  - { id: "514", wavelength_nm: 514, aliases: ["514 nm", "L514"], spec_min_mw: null }
+  - id: "561"
+    wavelength_nm: 561
+    aliases: ["561 nm", "L561"]
+    spec_min_mw: null
+    note: In PSFWidget's lsm980 profile; not in the 2026-12-07 power files. Confirm.
+  - { id: "639", wavelength_nm: 639, aliases: ["639 nm", "640", "L639"], spec_min_mw: null }

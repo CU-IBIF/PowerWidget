@@ -1,0 +1,55 @@
+# Thorlabs Optical Power Monitor (OPM) data-logging export, as written for a
+# PM400 console with an S170C photodiode sensor on the LSM 980 (sample files
+# of 2026-12-07 in tests/data/gold/thorlabs_pm400_lsm980_2026-12-07/).
+#
+# Layout (semicolon-separated, Windows-1252, one file per laser):
+#   line 1  S170C;1925510;Photodiode;100 ms;405 nm;manual;0 dB;W;None;°F;Dec 07 2026 04:04:03 pm
+#   line 2  [ms];[W];[°F*10]
+#   line 3+ 0000000099; 3.27259588e-03;   NAN      (elapsed ms; power; sensor temperature)
+#
+# Field meanings on line 1 are read from the files. Two are inferred and must be
+# confirmed against the Thorlabs OPM manual (DEVELOPMENT_PLAN Q14):
+#   index 3 "100 ms": taken as the sample interval (rows are ~100 ms apart);
+#   index 8 "None":   meaning unknown; kept verbatim as an attribute (IMP-10).
+version: 1
+id: thorlabs_pm400_opm
+description: Thorlabs OPM data-logging CSV (PM400 console), one laser per file
+
+encodings: [utf-8-sig, cp1252]
+delimiter: ";"
+decimal: "."
+
+signature:
+  lines:
+    1: "^[^;]+;[^;]*;[^;]*;\\s*[\\d.]+\\s*ms;\\s*[\\d.]+\\s*nm;"
+    2: "^\\[ms\\];\\[(W|mW|uW|µW|nW)\\]"
+
+header_line:
+  line: 1
+  fields:
+    sensor_model:     { index: 0 }
+    sensor_serial:    { index: 1 }
+    sensor_type:      { index: 2 }
+    sample_interval:  { index: 3, type: quantity, unit: ms }
+    meter_wavelength: { index: 4, type: quantity, unit: nm }
+    range_mode:       { index: 5 }
+    attenuation:      { index: 6, type: quantity, unit: dB }
+    unit:             { index: 7 }
+    temperature_unit: { index: 9 }
+    measured_at:      { index: 10, type: datetime }
+
+# "Dec 07 2026 04:04:03 pm": capture start, local time of the PC running OPM.
+datetime_formats: ["%b %d %Y %I:%M:%S %p"]
+
+# The file names no laser; the meter's wavelength setting identifies it, and
+# the instrument profile maps it to a laser (MDA-02).
+laser_from: meter_wavelength
+
+table:
+  start_line: 3
+  header_row: false
+  units_line: 2          # "[ms];[W];[°F*10]": checked against the header unit
+  fields:
+    elapsed:            { index: 0, type: number, unit: ms, key: true }
+    power:              { index: 1, type: number, key: true }
+    sensor_temperature: { index: 2, type: number, missing: [NAN] }

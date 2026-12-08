@@ -275,6 +275,13 @@ VAL-06 needs ≥ 8 weeks of routine use and so sets the earliest v1.0 date.
 | **M5** Release candidate | WP7, WP8 | 2027-04-16 | Packaged app on Windows and Linux; all Must requirements verified; protocols approved; field trial starts |
 | **M6** Validation and v1.0 | WP9 | 2027-06-18 | VAL-01 … VAL-08 passed; V&V summary signed; v1.0 released |
 
+**M0 progress (2026-12-08):** the scaffold is in place (package, CI,
+lint, type checks, tests ≥ 85 % coverage, traceability check) with the
+Thorlabs PM400 / S170C reader, the `lsm980` profile, the draft
+`lsm980-open-aperture` method and its printable sheet, per-laser statistics,
+and a `summarize` command; see [STATUS](STATUS.md). Still open for M0:
+document approval and the shared-code decision (Q8).
+
 Early value: from M1 the historical files can be loaded, and from M3 the
 facility can see LJ charts of past data (VAL-05), well before the packaged
 release.
@@ -312,10 +319,10 @@ an upgrade:
 | # | Question | Needed by |
 |---|---|---|
 | Q1 | The reservation reporting tool's interface is a local Streamlit web app; is that what "web/rust style" meant, or should the front end be written in Rust (e.g. Tauri)? | M0 |
-| Q2 | Which microscope (make, model, software and version) writes the first CSV files, and can we have 10–20 sample files, including any with problems? | M0 |
+| Q2 | Which microscope (make, model, software and version) writes the first CSV files, and can we have 10–20 sample files, including any with problems? **Partly answered (2026-12-07):** Zeiss LSM 980 (ZEN blue), Thorlabs OPM export; 5 files (one per laser) in hand. More files, including bad ones, still wanted. | M0 |
 | Q3 | What is the measurement protocol: which plane (sample plane under which objective, fiber output, …), which set points, warm-up time, and is there a stability time series? Is there an SOP? | M0 |
-| Q4 | Does one file hold one session for all lasers, or one laser, or many sessions? | M0 |
-| Q5 | Which power meter(s) and sensors are used, and does the file record the meter's wavelength setting and calibration date? | M1 |
+| Q4 | Does one file hold one session for all lasers, or one laser, or many sessions? **Answered:** one laser per file; files are grouped into sessions by a time gap (60 min). | M0 |
+| Q5 | Which power meter(s) and sensors are used, and does the file record the meter's wavelength setting and calibration date? **Answered:** Thorlabs PM400 with S170C, serial 1925510; the file records sensor model, serial, and wavelength, but not the calibration date (to be kept in the profile). | M1 |
 | Q6 | What are the spec limits per laser (minimum power at the sample, allowed drift from baseline, linearity, stability)? Vendor acceptance values? | M2 |
 | Q7 | How often are measurements made, and how many historical files exist per microscope? This sets the default baseline N. | M3 |
 | Q8 | Share code with PSFWidget by depending on it, or extract an `ibif-qc-core` package for PSFWidget, MicrotubuleWidget, and PowerWidget? | M0 |
@@ -323,6 +330,10 @@ an upgrade:
 | Q10 | Where should reports, status files, and backups be written (network folders)? Same tree as PSFWidget? | M5 |
 | Q11 | Do the same GLP requirements as PSFWidget apply (approvals, IQ/OQ, audit review)? | M0 |
 | Q12 | MicrotubuleWidget has no code yet: are there conventions (instrument names, status file schema) already agreed for it that PowerWidget should follow? | M0 |
+| Q13 | Which time zone are the LSM 980 PC's clock and the OPM time stamps in (e.g. `America/Denver`)? Until set, times are stored as local time with a warning. | M1 |
+| Q14 | What do header fields 4 (`100 ms`, taken as the sample interval) and 9 (`None`) (indices 3 and 8 in the mapping) of the OPM export mean? Confirm from the Thorlabs OPM manual. | M1 |
+| Q15 | The 2026-12-07 files have no 561 nm capture: is a 561 nm laser installed on the LSM 980, and should it be in the method? | M1 |
+| Q16 | Which ZEN blue experiment sets the open-aperture conditions, and what are its per-laser set points? (The ZEN export will fill these into the method file.) | M1 |
 
 ## 9. References
 
