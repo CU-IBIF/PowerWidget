@@ -1,0 +1,37 @@
+# Example mapping for examples/input/example_session.csv, in the draft schema of
+# docs/INPUT_FORMAT.md §2. The layout is invented for illustration; it is not a
+# vendor's. Replace it with a mapping for the real layout once sample files arrive (Q2).
+version: 1
+id: example_vendor_v1
+description: 'Illustrative layout - "Key: Value" header block, then one row per laser and set point'
+
+signature:
+  columns: ["Laser", "Set Point (%)", "Power"]
+
+header_block:
+  until_line_matching: "^Laser[,;\\t]"
+  separator: ":"
+  fields:
+    microscope:             { key: "System" }
+    measured_at:            { key: "Date", type: datetime }
+    operator:               { key: "Operator" }
+    meter_model:            { key: "Power meter" }
+    sensor_serial:          { key: "Sensor S/N" }
+    meter_calibration_date: { key: "Calibration date", type: date }
+
+datetime_formats: ["%Y-%m-%d %H:%M:%S", "%H:%M:%S"]
+timezone: America/Chicago
+
+table:
+  fields:
+    laser:            { column: "Laser", transform: [trim], key: true }
+    set_point:        { column: "Set Point (%)", type: number, key: true }
+    power:            { column: "Power", type: number, key: true }
+    unit:             { column: "Unit" }
+    timestamp:        { column: "Time", type: datetime }
+    meter_wavelength: { column: "Meter λ (nm)", type: number }
+
+# Zero reading (MET-09): rows at 0 % are the laser's zero offset; not subtracted by default.
+zero_reading:
+  set_point: 0
+  subtract: false

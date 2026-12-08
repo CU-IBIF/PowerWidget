@@ -27,6 +27,7 @@ together with a command line and a Python API.
 | [Traceability matrix](docs/traceability.csv) | Generated: requirement → needs → methods → validation |
 | [Development Plan](docs/DEVELOPMENT_PLAN.md) | Scope, technology, architecture, database schema, work packages, milestones, risks, open questions |
 | [Input format](docs/INPUT_FORMAT.md) | Canonical fields and the YAML mapping for CSV layouts (to be finalised with sample files) |
+| [Examples](examples/README.md) | An invented example CSV and the mapping that reads it |
 
 The traceability matrix is generated from the requirements and the V&V plan:
 
