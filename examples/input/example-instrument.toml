@@ -1,0 +1,43 @@
+# Synthetic example instrument configuration (see docs/INPUT_FORMAT.md §3).
+[instrument]
+id = "EXAMPLE-SCOPE"
+csv_profile = "example-vendor-v1.toml"
+objective = "Example 20x/0.75"
+measurement_interval_days = 7        # dashboard marks a line overdue after this (Q5)
+
+[[laser]]
+wavelength_nm = 405
+label = "405-diode"
+spec_mw = 5.0
+reference_set_point = 100.0
+[laser.spec]
+ratio_to_spec = { warn_below = 0.8, fail_below = 0.6 }
+linearity_r2 = { fail_below = 0.98 }
+
+[[laser]]
+wavelength_nm = 488
+label = "488-OPSL"
+spec_mw = 12.0
+reference_set_point = 100.0
+[laser.spec]
+ratio_to_spec = { warn_below = 0.8, fail_below = 0.6 }
+linearity_r2 = { fail_below = 0.98 }
+stability_cv_pct = { warn_above = 2.0, fail_above = 5.0 }
+
+[[laser]]
+wavelength_nm = 561
+label = "561-DPSS"
+spec_mw = 10.0
+reference_set_point = 100.0
+[laser.spec]
+ratio_to_spec = { warn_below = 0.8, fail_below = 0.6 }
+linearity_r2 = { fail_below = 0.98 }
+
+[[laser]]
+wavelength_nm = 640
+label = "640-diode"
+spec_mw = 9.0
+reference_set_point = 100.0
+[laser.spec]
+ratio_to_spec = { warn_below = 0.8, fail_below = 0.6 }
+linearity_r2 = { fail_below = 0.98 }

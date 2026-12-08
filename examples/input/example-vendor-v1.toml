@@ -1,0 +1,37 @@
+# Synthetic example CSV profile (see docs/INPUT_FORMAT.md). Not a real vendor layout.
+[profile]
+name = "example-vendor-v1"
+description = "Synthetic example: key-value header, blank line, long table"
+encoding = "utf-8"
+delimiter = ","
+decimal = "."
+timezone = "America/Denver"
+
+[header]
+kind = "key_value"
+ends_at = "blank_line"
+separator = ","
+map.instrument_serial = "System Serial"
+map.software_version = "Software Version"
+map.sensor_model = "Sensor"
+map.sensor_serial = "Sensor S/N"
+map.operator = "User"
+map.started_at = { key = "Date", format = "%Y-%m-%d %H:%M:%S" }
+
+[table]
+header_row = true
+layout = "long"
+columns.wavelength_nm = "Laser (nm)"
+columns.line_label = "Laser Name"
+columns.set_point = "Setting (%)"
+columns.power = { column = "Power", unit_column = "Unit" }
+columns.time = { column = "Time", format = "%H:%M:%S", date_from = "started_at" }
+
+[defaults]
+measurement_plane = "sample"
+set_point_unit = "%"
+zero_reading = "set_point_0"     # a 0% row is the zero offset (MET-06)
+subtract_zero = false
+
+[instrument]
+from = "folder"
