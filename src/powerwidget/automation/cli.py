@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import os
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict
@@ -44,7 +43,9 @@ DATA_SUFFIXES = {".csv", ".txt"}
 
 
 def _config_dir(arg: str | None) -> Path:
-    return Path(arg or os.environ.get("POWERWIDGET_CONFIG") or "config")
+    from powerwidget.settings import default_config_dir
+
+    return default_config_dir(arg)
 
 
 def _files(paths: Iterable[str]) -> list[Path]:
@@ -503,6 +504,8 @@ def main(
     """Run the CLI; returns the exit status."""
     out = out or sys.stdout
     err = err or sys.stderr
+    if argv is None and len(sys.argv) == 1 and getattr(sys, "frozen", False):
+        argv = ["gui"]  # the packaged program opens the web interface when double-clicked
     args = build_parser().parse_args(argv)
     try:
         if hasattr(args, "func"):

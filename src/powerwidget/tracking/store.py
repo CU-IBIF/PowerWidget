@@ -299,7 +299,7 @@ class Database:
                         r.elapsed_s,
                         iso(r.timestamp),
                         r.meter_wavelength_nm,
-                        json.dumps(r.attributes, sort_keys=True),
+                        json.dumps(r.attributes, sort_keys=True) if r.attributes else "{}",
                     )
                     for r, lid in zip(capture.readings, laser_ids, strict=True)
                 ],
@@ -352,23 +352,31 @@ class Database:
             "WHERE s.session_id = ? ORDER BY f.measured_at, f.name",
             (session_id,),
         ).fetchall()
+        cols = (
+            "row, power_mw, original_value, original_unit, elapsed_s, timestamp, laser, "
+            "set_point, meter_wavelength_nm, attributes_json"
+        )
         for f in files:
+            cur = self.conn.cursor()
+            cur.row_factory = None  # plain tuples: much faster for many readings
+            rows = cur.execute(
+                f"SELECT {cols} FROM readings WHERE file_id = ? ORDER BY id", (f["id"],)
+            ).fetchall()
+            fromiso = datetime.fromisoformat
             readings = tuple(
                 Reading(
-                    row=r["row"],
-                    power_mw=r["power_mw"],
-                    original_value=r["original_value"],
-                    original_unit=r["original_unit"],
-                    elapsed_s=r["elapsed_s"],
-                    timestamp=parse_time(r["timestamp"]),
-                    laser=r["laser"],
-                    set_point=r["set_point"],
-                    meter_wavelength_nm=r["meter_wavelength_nm"],
-                    attributes=json.loads(r["attributes_json"]),
+                    row,
+                    power,
+                    value,
+                    unit,
+                    el,
+                    None if ts is None else fromiso(ts),
+                    laser,
+                    sp,
+                    wl,
+                    json.loads(attrs) if attrs != "{}" else {},
                 )
-                for r in self.conn.execute(
-                    "SELECT * FROM readings WHERE file_id = ? ORDER BY id", (f["id"],)
-                )
+                for row, power, value, unit, el, ts, laser, sp, wl, attrs in rows
             )
             out.append(
                 Capture(

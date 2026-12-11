@@ -24,7 +24,9 @@ from powerwidget.tracking.store import EVENT_KINDS, Database
 
 def config_of(args: argparse.Namespace) -> Config:
     """The configuration folder from ``--config``, ``POWERWIDGET_CONFIG``, or ``./config``."""
-    return load_config(Path(args.config or os.environ.get("POWERWIDGET_CONFIG") or "config"))
+    from powerwidget.settings import default_config_dir
+
+    return load_config(default_config_dir(args.config))
 
 
 def operator_of(args: argparse.Namespace) -> str:

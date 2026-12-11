@@ -152,6 +152,17 @@ validated in PSFWidget. Copying them would mean validating two versions.
   and is decided in M0. WP0 includes a one-day spike to measure the
   dependency footprint.
 
+**Decision (Q8, 2026-12-10): copy-port with attribution.** PSFWidget's core
+depends on its image readers, so PowerWidget does not depend on it. These
+modules are copied from PSFWidget commit 44e3689, each with a note naming
+its source: the Westgard engine (`tracking/westgard.py`, with PSFWidget's
+test tables unchanged), the report model and HTML/PDF renderers
+(`report/document.py`, `render_html.py`, `render_pdf.py`), path templates
+(`report/paths.py`), the schedule words (`automation/schedule.py`), backups
+(`automation/backup.py`), and the licence check. A change to one of these in
+either tool is made in both, until an `ibif-qc-core` package is extracted
+(to be decided with MicrotubuleWidget).
+
 ## 4. Work breakdown
 
 Effort is in developer-days for one developer and is a planning estimate.
@@ -280,7 +291,20 @@ lint, type checks, tests ≥ 85 % coverage, traceability check) with the
 Thorlabs PM400 / S170C reader, the `lsm980` profile, the draft
 `lsm980-open-aperture` method and its printable sheet, per-laser statistics,
 and a `summarize` command; see [STATUS](STATUS.md). Still open for M0:
-document approval and the shared-code decision (Q8).
+document approval.
+
+**Progress (2026-12-11):** M1 to M5 are implemented on the development
+branch, ahead of the planned dates: the audited database and ingest (M1),
+session reports, exports and status files (M2), baselines, Westgard rules,
+LJ charts and trend reports (M3), the web interface (M4), and unattended
+runs, verified backups, the IQ/OQ self-test, the Windows/Linux program, and
+the release workflow (M5). What remains for M5 is the facility's part:
+answers to the open questions below, a usability dry run with an operator,
+approval of the documents and protocols, and installation on the LSM 980
+PC; then the field trial and validation (M6). Notes on the schema as built:
+file metadata and unmapped attributes are stored as JSON columns, and each
+(re)computation of a session is a row of `computations` with its own
+metrics, so earlier results stay in the database.
 
 Early value: from M1 the historical files can be loaded, and from M3 the
 facility can see LJ charts of past data (VAL-05), well before the packaged
@@ -325,7 +349,7 @@ an upgrade:
 | Q5 | Which power meter(s) and sensors are used, and does the file record the meter's wavelength setting and calibration date? **Answered:** Thorlabs PM400 with S170C, serial 1925510; the file records sensor model, serial, and wavelength, but not the calibration date (to be kept in the profile). | M1 |
 | Q6 | What are the spec limits per laser (minimum power at the sample, allowed drift from baseline, linearity, stability)? Vendor acceptance values? | M2 |
 | Q7 | How often are measurements made, and how many historical files exist per microscope? This sets the default baseline N. | M3 |
-| Q8 | Share code with PSFWidget by depending on it, or extract an `ibif-qc-core` package for PSFWidget, MicrotubuleWidget, and PowerWidget? | M0 |
+| Q8 | Share code with PSFWidget by depending on it, or extract an `ibif-qc-core` package for PSFWidget, MicrotubuleWidget, and PowerWidget? **Decided:** copy-port with attribution for v1.0 (§3.3). | M0 |
 | Q9 | One database per microscope PC, or one per facility PC that receives files from all microscopes? (Either is supported; it decides the default paths.) | M1 |
 | Q10 | Where should reports, status files, and backups be written (network folders)? Same tree as PSFWidget? | M5 |
 | Q11 | Do the same GLP requirements as PSFWidget apply (approvals, IQ/OQ, audit review)? | M0 |

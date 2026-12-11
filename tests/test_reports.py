@@ -76,7 +76,7 @@ def test_session_report(history) -> None:
         "Source files",
         "noise_floor_mw",
     ):
-        assert text in html, text  # fmt: skip
+        assert text in html, text
     assert rep.status is Status.PASS
     assert "power during" in html
     blocks = {type(b).__name__ for b in rep.blocks}
@@ -104,8 +104,14 @@ def test_trend_report(history) -> None:
 def test_publish_never_overwrites_and_versions(history) -> None:
     cfg, db = history(sessions=3)
     rep, _ = build_session_report(db, cfg, 3)
-    kw = dict(kind="session", subject="lsm980/3", template="session_report",
-              when=db.session(3).start, instrument="lsm980", session=3)  # fmt: skip
+    kw = dict(
+        kind="session",
+        subject="lsm980/3",
+        template="session_report",
+        when=db.session(3).start,
+        instrument="lsm980",
+        session=3,
+    )
     first = publish(db, cfg, rep, **kw)
     assert first.version == 1 and first.files["pdf"].read_bytes().startswith(b"%PDF")
     assert first.files["html"].name == "2026-01-19_0900_power_session.html"
@@ -207,3 +213,46 @@ def test_status_file_and_alert(history, tmp_path: Path) -> None:
     late = status_document(db, cfg, "lsm980", now=datetime(2026, 12, 1))
     c405 = next(c for c in late["configurations"] if c["laser"] == "405")
     assert c405["overdue"] and any("overdue" in r for r in c405["reasons"])
+
+
+@pytest.mark.req("MET-08", "QA-03")
+def test_metrics_carry_unit_count_and_settings(history) -> None:
+    _, db = history(sessions=1)
+    metrics = db.metrics(1)
+    power = next(m for m in metrics if m.metric == "power_mw" and m.laser == "488")
+    assert power.unit == "mW" and power.n == 99
+    comp = db.computations(1)[-1]
+    settings = json.loads(comp["settings_json"])
+    assert "noise_floor_mw" in settings and len(comp["settings_sha256"]) == 64
+    assert comp["profile_sha256"] and comp["software_version"] and comp["metric_version"] == 1
+
+
+@pytest.mark.req("REP-09")
+def test_branding_on_reports(history, tmp_config: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    fig = plt.figure(figsize=(1, 0.4))
+    fig.savefig(tmp_config / "logo.png")
+    plt.close(fig)
+    p = tmp_config / "settings.yaml"
+    text = p.read_text(encoding="utf-8")
+    text = text.replace("  logo: null", "  logo: config/logo.png").replace(
+        'footer: ""', 'footer: "Internal QC record"'
+    )
+    p.write_text(text, encoding="utf-8")
+    cfg, db = history(sessions=1)
+    rep, _ = build_session_report(db, cfg, 1)
+    html = render_html(rep)
+    assert "CU-IBIF" in html and "Internal QC record" in html and 'alt="logo"' in html
+    pub = publish(
+        db,
+        cfg,
+        rep,
+        kind="session",
+        subject="lsm980/1",
+        template="session_report",
+        when=db.session(1).start,
+        instrument="lsm980",
+        session=1,
+    )
+    assert pub.files["pdf"].stat().st_size > 10_000

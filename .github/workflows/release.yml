@@ -1,0 +1,129 @@
+name: Release
+
+# Runs when a version tag (v1.0.0, …) is pushed, or by hand to build and
+# test the packages without releasing. Builds the wheel and sdist, installs
+# the wheel and runs the IQ/OQ self-test on Windows, macOS, and Linux, builds
+# the ready-to-run program for Windows and Linux with PyInstaller (NFR-04)
+# and runs its self-test, and, for a tag, attaches everything to a GitHub
+# release. See docs/RELEASE_CHECKLIST.md for the steps around it.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build twine
+      - run: python -m build --outdir dist
+      - name: The tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ls dist
+          test -f "dist/powerwidget-${VERSION}-py3-none-any.whl"
+          test -f "dist/powerwidget-${VERSION}.tar.gz"
+      - run: python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  wheel-selftest:
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - shell: bash
+        run: |
+          WHEEL=$(ls dist/*.whl)
+          python -m pip install "${WHEEL}"
+          powerwidget selftest --output qualification
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selftest-wheel-${{ matrix.os }}
+          path: qualification
+
+  app:
+    name: Program (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            exe: powerwidget.exe
+          - os: ubuntu-latest
+            platform: linux
+            exe: powerwidget
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install . pyinstaller
+      - run: pyinstaller packaging/powerwidget.spec --noconfirm
+      - name: Smoke test and self-test of the program
+        shell: bash
+        run: |
+          cd dist/PowerWidget
+          ./${{ matrix.exe }} --version
+          ./${{ matrix.exe }} check-config
+          ./${{ matrix.exe }} selftest --output ../../qualification
+          rm -rf config data output   # ship only config.default/
+      - name: Zip
+        shell: bash
+        run: |
+          VERSION=$(python -c "import powerwidget; print(powerwidget.__version__)")
+          python -c "import shutil; shutil.make_archive('PowerWidget-${VERSION}-${{ matrix.platform }}', 'zip', 'dist', 'PowerWidget')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.platform }}
+          path: PowerWidget-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selftest-app-${{ matrix.platform }}
+          path: qualification
+
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [wheel-selftest, app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Validation records (needs, requirements, traceability, V&V plan; QA-07)
+        run: zip -r "PowerWidget-${GITHUB_REF_NAME}-documents.zip" docs CHANGELOG.md README.md
+      - name: Create the GitHub release with the packages, programs, and self-test records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "PowerWidget ${GITHUB_REF_NAME}"
+          --notes-file CHANGELOG.md
+          artifacts/dist/* artifacts/app-*/*.zip artifacts/selftest-*/*.json
+          PowerWidget-*-documents.zip

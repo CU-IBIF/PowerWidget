@@ -122,10 +122,13 @@ def validate(capture: Capture, profile: Profile, settings: Settings) -> list[str
     if capture.measured_at is None:
         raise FileRejected(name, "no measurement time in the file", field="measured_at")
     ids = []
+    known: dict[str, str] = {}  # one match per distinct label, not per reading
     for r in capture.readings:
         assert r.laser is not None
         try:
-            ids.append(profile.match_laser(r.laser).id)
+            if r.laser not in known:
+                known[r.laser] = profile.match_laser(r.laser).id
+            ids.append(known[r.laser])
         except KeyError as exc:
             raise FileRejected(name, str(exc.args[0]), line=r.row, field="laser") from None
         if not 0 <= r.power_mw <= settings.max_power_mw:

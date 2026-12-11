@@ -39,3 +39,6 @@ All notable changes are listed here. The format follows
   reports, and alert files; verified database backups with retention and a
   restore check (`backup`); `selftest` IQ/OQ record for sign-off. Schedule
   words and the backup design are ported from PSFWidget.
+- Ready-to-run Windows and Linux program (PyInstaller), release workflow,
+  licence check, NFR-03 benchmark, install guide, user manual, and release
+  checklist. Faster ingest of large files.

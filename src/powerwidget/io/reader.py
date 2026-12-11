@@ -42,7 +42,8 @@ def _transform(text: str, spec: FieldSpec) -> str:
 def _convert(text: str, spec: FieldSpec, mapping: Mapping) -> Value:
     """Convert raw text to the field's type. Raises ValueError with a reason."""
     text = _transform(text, spec)
-    if text.strip() in spec.missing or text.strip() == "":
+    bare = text.strip()
+    if not bare or bare in spec.missing:
         return None
     if spec.type == "number":
         return parse_number(text, mapping.decimal)
@@ -52,10 +53,12 @@ def _convert(text: str, spec: FieldSpec, mapping: Mapping) -> Value:
         return parse_datetime(text, mapping.datetime_formats)
     if spec.type == "date":
         return parse_date(text, mapping.datetime_formats)
-    return text.strip()
+    return bare
 
 
 def _split(line: str, delimiter: str) -> list[str]:
+    if '"' not in line:  # the common case; same result as the csv module, much faster
+        return line.split(delimiter)
     return next(csv.reader([line], delimiter=delimiter))
 
 
@@ -261,6 +264,7 @@ def read_file(path: Path, mapping: Mapping, *, timezone: str | None = None) -> C
         raise FileRejected(p, "elapsed time unit must be ms, s or min", field="elapsed")
 
     readings: list[Reading] = []
+    mapped_positions = set(positions.values())
     for i in range(first_row, len(lines)):
         lineno = i + 1
         if not lines[i].strip():
@@ -268,7 +272,6 @@ def read_file(path: Path, mapping: Mapping, *, timezone: str | None = None) -> C
         cells = _split(lines[i], delimiter)
         row: dict[str, Value] = {}
         extra: dict[str, str] = {}
-        mapped_positions = set(positions.values())
         for spec in mapping.table_fields:
             if spec.fixed is not None:
                 row[spec.name] = spec.fixed

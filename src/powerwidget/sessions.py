@@ -121,12 +121,15 @@ def build_session(
     for c in captures:
         warnings.extend(c.warnings)
     by_laser: dict[str, list[tuple[Capture, Reading]]] = defaultdict(list)
+    matched: dict[str, Laser] = {}  # one match per distinct label, not per reading
     for c in captures:
         lasers_in_file: set[str] = set()
         for r in c.readings:
             assert r.laser is not None
             try:
-                laser = profile.match_laser(r.laser)
+                if r.laser not in matched:
+                    matched[r.laser] = profile.match_laser(r.laser)
+                laser = matched[r.laser]
             except KeyError as exc:
                 msg = f"{c.source.name}: {exc.args[0]}"
                 if msg not in warnings:

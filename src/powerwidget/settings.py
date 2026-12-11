@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -212,3 +215,26 @@ def load_config(config_dir: Path) -> Config:
         profiles=load_profiles(config_dir),
         methods=load_methods(config_dir),
     )
+
+
+def default_config_dir(explicit: str | Path | None = None) -> Path:
+    """The configuration folder to use.
+
+    In order: ``explicit`` (``--config``), ``$POWERWIDGET_CONFIG``, and then,
+    for the packaged application, ``config/`` next to the program (created
+    from the shipped ``config.default/`` on first run, so an upgrade never
+    overwrites the facility's settings), else ``./config``.
+    """
+    if explicit:
+        return Path(explicit)
+    env = os.environ.get("POWERWIDGET_CONFIG")
+    if env:
+        return Path(env)
+    if getattr(sys, "frozen", False):
+        home = Path(sys.executable).resolve().parent
+        folder = home / "config"
+        shipped = home / "config.default"
+        if not folder.exists() and shipped.is_dir():
+            shutil.copytree(shipped, folder)
+        return folder
+    return Path("config")

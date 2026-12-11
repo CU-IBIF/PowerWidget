@@ -1,19 +1,35 @@
 # Status
 
-Updated 2026-12-08 · version 0.0.1.dev0 · milestone **M0 (foundation)**
+Updated 2026-12-11 · version 0.0.1.dev0 · milestones **M1 to M5 implemented** (development branch); facility steps of M5 open
 
 ## Implemented
 
 | Area | What works | Requirements with tests |
 |---|---|---|
-| Reading files | Thorlabs PM400 / S170C OPM export (cp1252, positional header, one laser per file); strict validation with plain-language refusals; unmapped values kept | IMP-01 … IMP-10 |
-| Mappings | YAML mappings with signatures, detection, built-in `thorlabs_pm400_opm` | IMP-08, QA-03 |
-| Instrument profile | `lsm980`: six lasers with aliases, sensor PM400 / S170C serial 1925510 | MDA-01, MDA-02, MDA-06 |
-| Measurement method | Versioned method file (revision, status, SHA-256); captures checked against it; printable method sheet with record table | MDA-08, MDA-09, REP-10 |
-| Metrics | Mean, SD, CV, peak-to-peak, drift, digitisation step; warm-up and noise-floor exclusion; linearity when set points vary; "not measured" lasers | MET-01, MET-03, MET-04, MET-06, MET-07, MET-09 |
-| Sessions | Files grouped into sessions by time gap; sensor serial checked against the profile | MDA-03, QA-04 |
-| Command line | `inspect`, `summarize` (CSV / JSON export with provenance), `method sheet`, `check-config` | UI-02, AUT-04 |
-| Engineering | CI on Windows, macOS, Linux × Python 3.12 / 3.13; ruff, mypy strict, coverage ≥ 85 %, traceability check | NFR-01, NFR-02, NFR-05 |
+| Reading files | Thorlabs PM400 / S170C OPM export; strict validation with plain-language refusals; unmapped values kept; mappings with signatures | IMP-01 … IMP-10, QA-03 |
+| Instruments and methods | `lsm980` profile (lasers, aliases, sensor serial 1925510, tracking settings); versioned measurement method with printable sheet; profile edits in the web interface saved as new versions | MDA-01 … MDA-09, REP-10 |
+| Database | Append-only SQLite (triggers refuse UPDATE/DELETE), audit trail, archive copies verified by hash, duplicates by SHA-256, sessions rebuilt from stored readings, recompute as new computations | IMP-09, NFR-02, NFR-06, QA-01, QA-04 |
+| Metrics and status | Power, CV, drift, peak-to-peak, linearity, % of spec and of baseline; PASS / WARNING / FAIL / NOT EVALUATED with reasons | MET-01 … MET-08, REP-07 |
+| Tracking | Baselines (in progress, provisional, established, target) cut at re-baseline events; Westgard rules (ported from PSFWidget); trend and projected spec crossing; overdue lasers; exclusions with reasons | TRK-01 … TRK-12 |
+| Reports and outputs | Session, trend, and audit reports in HTML and PDF (PSFWidget layout), issue numbers, approvals, never overwritten; CSV / XLSX export; status and alert files; bundles between machines; power lookup at a date | REP-01 … REP-09, QA-02, QA-06, UI-07 |
+| Web interface | `powerwidget gui` on 127.0.0.1: Data, Sessions, Trends (interactive LJ chart, PNG/CSV), Lookup, Instruments, Events & audit; operator name for every change | UI-01, UI-03, UI-05, UI-06, NFR-11 |
+| Automation and GLP | `automation.yaml` watch folders and schedules; `powerwidget run` with locking, state, run summaries, reports, alerts; verified backups with retention and restore check; `selftest` IQ/OQ record | AUT-01 … AUT-06, QA-05 |
+| Packaging | Windows and Linux program (PyInstaller; `config/` created on first run and kept on upgrade); release workflow with self-tests on three platforms; licence check | NFR-04, NFR-09 |
+| Engineering | CI on Windows, macOS, Linux × Python 3.12 / 3.13; ruff, mypy strict, 294 tests, coverage 92 %, traceability check | NFR-05, NFR-08 |
+
+Not covered by tests yet: IMP-11 (Excel input, Could), NFR-03 (performance,
+below), NFR-07 (usability dry run with an operator), QA-07 (records
+released with each version: the release workflow attaches them).
+
+## Performance (NFR-03)
+
+`python tools/benchmark.py` on the 4-core cloud VM used for development:
+a trend report of 8 lasers over 3 years renders in 2 s (limit 30 s);
+ingesting 500 files of 10 000 readings takes 74 s (limit 60 s on a 4-core,
+16 GB workstation). The PM400 files of the LSM 980 have 99 readings, so a
+real folder ingests far faster; the limit is for the largest files. Measure
+on the LSM 980 PC; if it is still over, reading files in parallel is the
+next step.
 
 ## Results on the 2026-12-07 LSM 980 files
 
@@ -29,17 +45,13 @@ Updated 2026-12-08 · version 0.0.1.dev0 · milestone **M0 (foundation)**
 The CV of each ~10 s capture is close to the meter's digitisation step, so
 short-term stability is at the limit of what these captures can show.
 
-## Not yet
-
-Database and audit trail (M1), reports and status file (M2), LJ charts and
-Westgard rules (M3), web interface (M4), packaging and automation (M5).
-
-## Waiting on
+## Waiting on the facility
 
 - ZEN blue experiment export → set points in `config/methods/lsm980-open-aperture.yaml` (Q16)
 - Time zone of the LSM 980 PC (Q13)
 - Meaning of OPM header fields `100 ms` and `None` (Q14)
 - 561 nm laser on the LSM 980 (Q15)
-- Calibration date of the S170C (MDA-04)
-- Approval of the method (status is `draft`) and of the planning documents
-- Shared-code decision with PSFWidget (Q8)
+- Spec limits per laser (Q6) and calibration date of the S170C (MDA-04); both can be entered on the Instruments page
+- Watch folder, output and backup locations on the network (Q10)
+- Consent to keep the 2026-12-07 golden files in the public repository
+- Approval of the method (status is `draft`), the planning documents, and the validation protocols; usability dry run (NFR-07)

@@ -8,7 +8,6 @@ operator name is given.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -29,7 +28,9 @@ STATUS_ICON = {"PASS": "🟢", "WARNING": "🟠", "FAIL": "🔴", "NOT EVALUATED
 
 def config_dir() -> Path:
     """Configuration folder given to ``powerwidget gui`` (or ``./config``)."""
-    return Path(os.environ.get("POWERWIDGET_CONFIG") or "config")
+    from powerwidget.settings import default_config_dir
+
+    return default_config_dir()
 
 
 def operator() -> str | None:
