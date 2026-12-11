@@ -51,7 +51,15 @@ def read_requirements() -> list[dict[str, str]]:
         if len(c) != 4:
             continue
         text, pri, needs, methods = c
-        reqs.append({"id": m["id"], "priority": pri, "requirement": text, "needs": needs, "methods": methods})
+        reqs.append(
+            {
+                "id": m["id"],
+                "priority": pri,
+                "requirement": text,
+                "needs": needs,
+                "methods": methods,
+            }
+        )
     return reqs
 
 
@@ -101,7 +109,16 @@ def build() -> tuple[str, list[str]]:
         if not methods or not set(methods) <= METHODS:
             problems.append(f"{rid}: V&V methods {r['methods']!r} must be from {sorted(METHODS)}")
         vals = sorted({v for n in rneeds for v in need_to_val.get(n, [])})
-        w.writerow([rid, r["priority"], r["requirement"], ", ".join(rneeds), ", ".join(methods), ", ".join(vals)])
+        w.writerow(
+            [
+                rid,
+                r["priority"],
+                r["requirement"],
+                ", ".join(rneeds),
+                ", ".join(methods),
+                ", ".join(vals),
+            ]
+        )
 
     for n in needs:
         if n not in served:
@@ -113,7 +130,11 @@ def build() -> tuple[str, list[str]]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--check", action="store_true", help="fail if the CSV is out of date or coverage is incomplete")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="fail if the CSV is out of date or coverage is incomplete",
+    )
     args = parser.parse_args()
     text, problems = build()
     target = DOCS / "traceability.csv"
@@ -122,7 +143,10 @@ def main() -> int:
     if args.check:
         current = target.read_text(encoding="utf-8") if target.exists() else ""
         if current != text:
-            print("problem: docs/traceability.csv is out of date; run tools/build_traceability.py", file=sys.stderr)
+            print(
+                "problem: docs/traceability.csv is out of date; run tools/build_traceability.py",
+                file=sys.stderr,
+            )
             return 1
         return 1 if problems else 0
     target.write_text(text, encoding="utf-8")

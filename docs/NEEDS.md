@@ -63,16 +63,17 @@ requirement in [REQUIREMENTS.md](REQUIREMENTS.md) and to validation in
 | UN-12 | Trust the records: attributable, time-stamped, unaltered, backed up, and validated (GLP / ALCOA+, as for PSFWidget). | QA reviewer, manager |
 | UN-13 | Combine power results with the other QA tools (PSFWidget, MicrotubuleWidget) in one facility QA overview later, so shared conventions (instrument names, status files, exports) matter. | Manager |
 | UN-14 | Process new files dropped into a folder on a schedule, and be alerted when a result fails. | Administrator, manager |
+| UN-15 | Follow the exact measurement method on the day (a printed sheet with settings and steps), and know afterwards which method and revision each result was measured with. | Operator, QA reviewer |
 
 ## 4. Assumptions to confirm
 
 These shape the requirements. Each is also listed as an open question in the
 [Development Plan](DEVELOPMENT_PLAN.md#8-open-questions).
 
-1. One CSV file is one measurement session on one microscope, and holds
-   readings for all of its installed lasers. (If a file holds one laser, or
-   several days, the loader groups rows into sessions by microscope and date
-   instead.)
+1. ~~One CSV file holds readings for all lasers.~~ **Answered (2026-12-07):**
+   on the LSM 980 the Thorlabs PM400 writes **one file per laser** (a ~10 s
+   time series at one wavelength). The loader groups files into sessions by
+   microscope and a time gap (default 60 min).
 2. Power is measured with a calibrated power meter at a defined plane
    (normally the sample plane under a named objective) at one or more laser
    set points (% of maximum or AOTF value), optionally as a time series at a

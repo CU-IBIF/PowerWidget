@@ -1,0 +1,70 @@
+# Measurement method for laser power on the LSM 980 (MDA-08).
+# Raise `revision` whenever anything below changes.
+#
+# Status: DRAFT. Values marked "observed" are read from the power files of
+# 2026-12-07; the Zen experiment details come from the Zen blue export, which
+# has not been received yet (open items below).
+version: 1
+id: lsm980-open-aperture
+revision: 1
+status: draft
+title: Laser power at open aperture, LSM 980
+instrument: lsm980
+effective_from: 2026-12-07
+approved_by: null
+
+purpose: >-
+  Measure the power of each laser on the LSM 980 at open aperture, with the
+  laser powers as set in the experiment set-up in ZEN blue, so that every
+  laser can be tracked over time on the same settings.
+
+# Where the sensor sits (e.g. sample plane under a named objective). Not yet specified.
+measurement_plane: null
+
+zen:
+  software: ZEN blue
+  experiment: null      # name of the ZEN experiment; from the export
+  export_file: null     # the ZEN export, once received, kept next to this file
+  note: Open aperture; laser powers as set in the experiment set-up.
+
+power_meter:
+  console: Thorlabs PM400
+  sensor_model: S170C
+  sensor_serial: "1925510"
+  settings:             # all observed in the 2026-12-07 files
+    wavelength: set to each laser line
+    range_mode: manual
+    attenuation_db: 0
+    unit: W
+    sample_interval_ms: 100
+
+capture:
+  duration_s: 10        # observed: 99 samples over 9.7 s per laser
+  min_samples: 90
+  warmup_s: 0           # seconds at the start of each capture left out of the metrics
+
+# One step per laser, in the order measured on 2026-12-07.
+# set_point_pct: laser power (%) in the ZEN experiment, from the export.
+lasers:
+  - { laser: "405", meter_wavelength_nm: 405, set_point_pct: null }
+  - { laser: "445", meter_wavelength_nm: 445, set_point_pct: null }
+  - { laser: "488", meter_wavelength_nm: 488, set_point_pct: null }
+  - { laser: "514", meter_wavelength_nm: 514, set_point_pct: null }
+  - { laser: "639", meter_wavelength_nm: 639, set_point_pct: null }
+
+steps:
+  - Open the ZEN experiment named above. Leave the laser powers as set in its experiment set-up, with the aperture open.
+  - Place the S170C sensor at the measurement plane named above.
+  - "On the PM400 (Thorlabs Optical Power Monitor) set: range manual, attenuation 0 dB, unit W, sample interval 100 ms."
+  - For each laser in the table, in order, set the meter wavelength to the value shown, switch on that laser only, log for 10 s, and save the CSV file (one file per laser).
+  - Write the file name, start time, and the power shown on the meter in the record table.
+  - Copy the CSV files to the PowerWidget folder for the LSM 980.
+
+record_columns: [Laser, File name, Start time, Power shown (with unit), Initials, Notes]
+
+open_items:
+  - ZEN export not yet received - experiment name, laser set points (%), and any other settings (detector off, scan settings, objective).
+  - Measurement plane and objective (where the sensor is placed).
+  - Warm-up time before measuring, and whether the sensor is zeroed before each capture.
+  - Whether 561 nm is installed and should be measured.
+  - Approval of this method by the facility manager.

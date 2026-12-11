@@ -55,6 +55,8 @@ Terms used below:
 | MDA-05 | The user shall be able to enter or override any metadata value of a session (e.g. operator, objective, a missing serial), and the system shall record for each value whether it came from the file, the profile, or the user [PSF IMP-05]. | M | UN-02, UN-12 | U, I |
 | MDA-06 | Instrument names and identifiers shall follow the same conventions as PSFWidget profiles, so that results can be joined across QA tools. | S | UN-13 | R |
 | MDA-07 | The system shall flag a session whose power meter or sensor serial differs from the previous session of the same microscope, show the change on the LJ chart, and offer to record it as an event (and re-baseline), since a different or recalibrated sensor can shift readings without any change in the laser. | S | UN-07, UN-12 | U, V |
+| MDA-08 | The system shall keep each **measurement method** (e.g. "LSM 980 open-aperture power") as a versioned configuration file with an id, revision, status (draft / approved / retired), effective date, equipment and meter settings, the microscope-software experiment it uses (e.g. ZEN blue experiment and its export), per-laser set points, and the procedure steps; and shall record the method id, revision and SHA-256 with every result. | M | UN-12, UN-15 | U, I |
+| MDA-09 | The system shall check each capture against its method (sensor model and serial, range mode, attenuation, unit, sample interval, meter wavelength, minimum sample count, and lasers not in the method) and report every difference as a warning with the result. | S | UN-04, UN-15 | U |
 
 ## 3. Power metrics (MET)
 
@@ -109,6 +111,7 @@ points to confirm with the facility (open question Q6).
 | REP-07 | Each report shall carry a clear overall status (PASS / WARNING / FAIL) derived from the spec limits and Westgard rules, per laser and for the microscope, with the reason for any WARNING or FAIL [PSF REP-07]. | M | UN-05 | U, I |
 | REP-08 | The system shall write a machine-readable **QA status file** (JSON) per microscope with the latest status per laser, in a schema shared with PSFWidget's status file, for a future facility QA overview. | S | UN-13, UN-14 | I |
 | REP-09 | Report branding (logo, facility name, footer) shall be configurable [PSF REP-08]. | C | UN-08 | S |
+| REP-10 | The system shall print a **method sheet** for data-collection days from the method file: equipment, meter settings, microscope-software experiment, procedure, per-laser set points, a record table to fill in by hand, deviations and sign-off boxes, and a footer with the method revision and SHA-256; a draft method shall be marked DRAFT. | M | UN-15 | U, I |
 
 ## 6. User interfaces (UI)
 

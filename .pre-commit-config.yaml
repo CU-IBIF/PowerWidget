@@ -1,0 +1,40 @@
+# Install once per clone:  pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: end-of-file-fixer
+        exclude: ^tests/data/
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+        exclude: ^tests/data/
+      - id: trailing-whitespace
+        exclude: ^tests/data/
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.4
+    hooks:
+      - id: ruff-check
+        args: ["--fix"]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.4.1
+    hooks:
+      - id: mypy
+        pass_filenames: false
+        additional_dependencies: ["numpy>=1.26", "types-PyYAML"]
+
+  - repo: local
+    hooks:
+      - id: traceability
+        name: traceability matrix up to date
+        entry: python tools/build_traceability.py --check
+        language: system
+        pass_filenames: false
+        files: ^docs/

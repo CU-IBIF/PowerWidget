@@ -1,0 +1,12 @@
+{
+  "description": "Laser power on the Zeiss LSM 980, 2026-12-07, Thorlabs PM400 console with S170C photodiode sensor (serial 1925510), one file per laser, exported by the Thorlabs Optical Power Monitor. Supplied by CU-IBIF as the first GOLD-CSV set (VV_PLAN §3). No operator names or other personal data.",
+  "instrument": "lsm980",
+  "method": "lsm980-open-aperture rev 1 (open aperture, laser powers as set in the ZEN blue experiment set-up)",
+  "files": {
+    "cap2026_12_07_16_04_03_0.csv": {"sha256": "210685c1ee6d135ebbb1d106a4480fb232d14fd79ffe71123dfb335d143e10a1", "meter_wavelength_nm": 405, "measured_at": "2026-12-07T16:04:03", "n": 99},
+    "cap2026_12_07_16_05_22_0.csv": {"sha256": "24dd8a439ffa5727c4449b36445e2ce6f94403d64592e307c268035364d68776", "meter_wavelength_nm": 445, "measured_at": "2026-12-07T16:05:22", "n": 99},
+    "cap2026_12_07_16_06_15_0.csv": {"sha256": "f86a5fd7dccdb33c100d6dc315e01f27158698c074caa98915e2ef2ea5c657e8", "meter_wavelength_nm": 488, "measured_at": "2026-12-07T16:06:15", "n": 99},
+    "cap2026_12_07_16_07_09_0.csv": {"sha256": "d1579a350dac70007232cac316d25e7433dfcdd34b6344f12a0ee18ce3d3152c", "meter_wavelength_nm": 514, "measured_at": "2026-12-07T16:07:09", "n": 99},
+    "cap2026_12_07_16_09_05_0.csv": {"sha256": "d1c28975d85e84f1f8fdfc781837447414ee61b38cb6e0cb3577d0827691e9b5", "meter_wavelength_nm": 639, "measured_at": "2026-12-07T16:09:05", "n": 99}
+  }
+}
