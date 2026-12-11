@@ -149,6 +149,35 @@ def build_session(
                     f"profile {profile.id} expects {expected_serial}"
                 )
 
+    # Meter wavelength against the laser line (MDA-04).
+    for lid, pairs in by_laser.items():
+        nominal = profile.laser(lid).wavelength_nm
+        off = sorted(
+            {
+                (c.source.name, r.meter_wavelength_nm)
+                for c, r in pairs
+                if r.meter_wavelength_nm is not None
+                and abs(r.meter_wavelength_nm - nominal) > profile.wavelength_tolerance_nm
+            }
+        )
+        for name, wl in off:
+            warnings.append(
+                f"{name}: meter set to {wl:g} nm for laser {lid} ({nominal:g} nm), more than "
+                f"{profile.wavelength_tolerance_nm:g} nm away (MDA-04)"
+            )
+    # Calibration age at the time of measurement (MDA-04).
+    cal = profile.power_meter.calibration_date
+    first = min((c.measured_at for c in captures if c.measured_at is not None), default=None)
+    if cal is not None and first is not None:
+        months = (first.date() - cal).days / 30.4375
+        if months > profile.power_meter.calibration_interval_months:
+            warnings.append(
+                f"power meter calibrated {cal.isoformat()}, {months:.1f} months before this "
+                f"session (limit {profile.power_meter.calibration_interval_months:g}) (MDA-04)"
+            )
+    elif cal is None and expected_serial:
+        warnings.append("power meter calibration date not recorded in the profile (MDA-04)")
+
     warmup = method.warmup_s if method else 0.0
     results: list[LaserResult] = []
     for laser in profile.lasers:

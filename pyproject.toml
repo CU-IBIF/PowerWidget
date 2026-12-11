@@ -70,7 +70,7 @@ src = ["src", "tests", "tools"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "N", "NPY", "RUF", "SIM", "PT", "D"]
-ignore = ["D105", "D107", "D401"]  # D401: noun-phrase docstrings for accessors
+ignore = ["D105", "D107", "D401", "PT018"]  # D401: noun-phrase docstrings for accessors; PT018: combined asserts narrow types
 allowed-confusables = ["µ", "μ", "−", "×", "–"]
 
 [tool.ruff.lint.isort]

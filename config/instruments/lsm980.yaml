@@ -11,6 +11,9 @@ timezone: null
 # Files are read with the built-in Thorlabs PM400 mapping.
 mapping: thorlabs_pm400_opm
 
+# Method used for files of this instrument unless another is named at ingest.
+method: lsm980-open-aperture
+
 # Meter wavelength may differ from the nominal line by this much and still
 # identify the laser (e.g. a 638 nm setting for the 639 nm diode).
 wavelength_tolerance_nm: 5
@@ -23,6 +26,9 @@ power_meter:
   console: Thorlabs PM400
   sensor_model: S170C
   sensor_serial: "1925510"
+  # Date of the S170C's last calibration (MDA-04); not yet recorded.
+  calibration_date: null
+  calibration_interval_months: 12
 
 # Lines in the power files of 2026-12-07: 405, 445, 488, 514, 639 nm.
 # 561 nm is in PSFWidget's lsm980 profile but not in those files: confirm
@@ -39,3 +45,11 @@ lasers:
     spec_min_mw: null
     note: In PSFWidget's lsm980 profile; not in the 2026-12-07 power files. Confirm.
   - { id: "639", wavelength_nm: 639, aliases: ["639 nm", "640", "L639"], spec_min_mw: null }
+
+# Tracking over time (TRK-03 … TRK-06, TRK-10, TRK-12). These are the defaults.
+tracking:
+  baseline_sessions: 20     # N valid sessions for the control limits (minimum 5)
+  provisional: true         # show provisional limits from 5 sessions on
+  metrics: [power_mw, pct_of_spec, cv_pct, lin_r2, lin_max_dev_pct]
+  trend_sessions: 10        # sessions used for the trend slope
+  overdue_days: 30          # a laser with no valid session for this long is overdue

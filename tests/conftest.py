@@ -58,3 +58,20 @@ def opm_session(tmp_path: Path):
         return d
 
     return make
+
+
+@pytest.fixture
+def cfg(tmp_config: Path):
+    """The facility configuration, with the database and outputs in a temporary folder."""
+    from powerwidget.settings import load_config
+
+    return load_config(tmp_config)
+
+
+@pytest.fixture
+def db(cfg):
+    """An empty results database in the temporary folder."""
+    from powerwidget.tracking.store import Database
+
+    with Database(cfg.settings.database, "Test Operator", host="test-host") as d:
+        yield d

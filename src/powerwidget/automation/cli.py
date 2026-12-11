@@ -405,33 +405,18 @@ def cmd_method_sheet(args: argparse.Namespace, out: TextIO) -> int:
 
 # ---------------------------------------------------------------- check-config
 def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
-    """Load all configuration and check cross-references."""
-    cfg = _config_dir(args.config)
-    if not cfg.is_dir():
-        raise ConfigError(f"{cfg}: configuration folder not found")
-    mappings = load_mappings(cfg)
-    profiles = load_profiles(cfg)
-    methods = load_methods(cfg)
-    problems = []
-    for p in profiles.values():
-        if p.mapping and p.mapping not in mappings:
-            problems.append(f"{p.source}: mapping {p.mapping!r} not found")
-    for m in methods.values():
-        prof = profiles.get(m.instrument)
-        if prof is None:
-            problems.append(f"{m.source}: instrument {m.instrument!r} has no profile")
-            continue
-        for step in m.lasers:
-            try:
-                prof.laser(step.laser)
-            except KeyError:
-                problems.append(f"{m.source}: laser {step.laser!r} is not in profile {prof.id}")
+    """Load all configuration and check cross-references (AUT-04)."""
+    from powerwidget.settings import load_config
+
+    cfg = load_config(_config_dir(args.config))
+    problems = cfg.problems()
     print(
-        f"Mappings:    {', '.join(f'{k} v{v.version}' for k, v in sorted(mappings.items()))}",
+        f"Mappings:    {', '.join(f'{k} v{v.version}' for k, v in sorted(cfg.mappings.items()))}",
         file=out,
     )
-    print(f"Instruments: {', '.join(sorted(profiles)) or 'none'}", file=out)
-    print(f"Methods:     {', '.join(m.label for m in methods.values()) or 'none'}", file=out)
+    print(f"Instruments: {', '.join(sorted(cfg.profiles)) or 'none'}", file=out)
+    print(f"Methods:     {', '.join(m.label for m in cfg.methods.values()) or 'none'}", file=out)
+    print(f"Settings:    {cfg.settings.source}; database {cfg.settings.database}", file=out)
     for problem in problems:
         print(f"PROBLEM: {problem}", file=out)
     return 1 if problems else 0
@@ -477,6 +462,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("check-config", help="load and cross-check mappings, profiles, and methods")
     config_arg(p)
+
+    from powerwidget.automation import db_cli
+
+    db_cli.register(sub)
     return parser
 
 
@@ -488,6 +477,8 @@ def main(
     err = err or sys.stderr
     args = build_parser().parse_args(argv)
     try:
+        if hasattr(args, "func"):
+            return int(args.func(args, out, err))
         if args.command == "inspect":
             return cmd_inspect(args, out)
         if args.command == "summarize":
@@ -498,9 +489,10 @@ def main(
     except FileRejected as exc:
         print(f"REFUSED {exc}", file=err)
         return 1
-    except (ConfigError, FileNotFoundError) as exc:
-        print(f"ERROR: {exc}", file=err)
+    except (ConfigError, FileNotFoundError, KeyError) as exc:
+        msg = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+        print(f"ERROR: {msg}", file=err)
         return 2
-    except PowerWidgetError as exc:  # pragma: no cover - other errors are subclasses above
+    except PowerWidgetError as exc:
         print(f"ERROR: {exc}", file=err)
         return 2

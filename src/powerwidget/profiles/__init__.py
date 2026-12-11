@@ -6,7 +6,8 @@ PSFWidget's profiles (MDA-06): the LSM 980 is ``lsm980`` in both tools.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ class Laser:
     aliases: tuple[str, ...] = ()
     model: str | None = None
     spec_min_mw: float | None = None  # specified minimum power at the measurement plane
+    nominal_mw: float | None = None  # nominal maximum output of the laser (MET-02)
     note: str | None = None
 
 
@@ -34,6 +36,30 @@ class PowerMeter:
     console: str | None = None
     sensor_model: str | None = None
     sensor_serial: str | None = None
+    calibration_date: date | None = None
+    calibration_interval_months: float = 12.0
+
+
+#: Metrics tracked on LJ charts by default (TRK-03).
+DEFAULT_TRACKED = ("power_mw", "pct_of_spec", "cv_pct", "lin_r2", "lin_max_dev_pct")
+#: Westgard rules evaluated by default (TRK-06).
+DEFAULT_RULES = ("1_2s", "1_3s", "2_2s", "R_4s", "4_1s", "10_x")
+
+
+@dataclass(frozen=True)
+class Tracking:
+    """How the instrument's metrics are tracked over time (TRK-03 … TRK-06, TRK-10, TRK-12)."""
+
+    baseline_sessions: int = 20
+    provisional: bool = True
+    metrics: tuple[str, ...] = DEFAULT_TRACKED
+    rules: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    trend_sessions: int = 10
+    overdue_days: float = 30.0
+
+    def rules_for(self, metric: str) -> tuple[str, ...]:
+        """Westgard rules for one metric (the default set unless configured)."""
+        return self.rules.get(metric, DEFAULT_RULES)
 
 
 @dataclass(frozen=True)
@@ -52,6 +78,8 @@ class Profile:
     session_gap_minutes: float
     power_meter: PowerMeter
     lasers: tuple[Laser, ...]
+    method: str | None = None
+    tracking: Tracking = field(default_factory=Tracking)
 
     def match_laser(self, label: str) -> Laser:
         """Map a laser name or wavelength from a file to a profile laser (MDA-02).
@@ -99,6 +127,7 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
         {
             "version", "id", "name", "timezone", "mapping", "psfwidget_profile",
             "wavelength_tolerance_nm", "session_gap_minutes", "power_meter", "lasers",
+            "method", "tracking",
         },
         {"version", "id", "lasers"},
     )  # fmt: skip
@@ -110,7 +139,25 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
     pm = data.get("power_meter") or {}
     if not isinstance(pm, dict):
         raise ConfigError(f"{w}.power_meter: expected a table")
-    check_keys(f"{w}.power_meter", pm, {"console", "sensor_model", "sensor_serial"})
+    check_keys(
+        f"{w}.power_meter",
+        pm,
+        {
+            "console", "sensor_model", "sensor_serial", "calibration_date",
+            "calibration_interval_months",
+        },
+    )  # fmt: skip
+    cal = pm.get("calibration_date")
+    if cal is not None and not isinstance(cal, date):
+        try:
+            cal = date.fromisoformat(str(cal))
+        except ValueError:
+            raise ConfigError(
+                f"{w}.power_meter.calibration_date: expected a date YYYY-MM-DD, found {cal!r}"
+            ) from None
+    cal_months = opt_float(
+        f"{w}.power_meter.calibration_interval_months", pm.get("calibration_interval_months", 12)
+    )
     lasers_raw = data["lasers"]
     if not isinstance(lasers_raw, list) or not lasers_raw:
         raise ConfigError(f"{w}.lasers: give a list of lasers")
@@ -122,7 +169,7 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
         check_keys(
             lw,
             item,
-            {"id", "wavelength_nm", "aliases", "model", "spec_min_mw", "note"},
+            {"id", "wavelength_nm", "aliases", "model", "spec_min_mw", "nominal_mw", "note"},
             {"id", "wavelength_nm"},
         )
         wl = opt_float(f"{lw}.wavelength_nm", item["wavelength_nm"])
@@ -137,6 +184,7 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
                 aliases=tuple(str(a) for a in aliases),
                 model=opt_str(f"{lw}.model", item.get("model")),
                 spec_min_mw=opt_float(f"{lw}.spec_min_mw", item.get("spec_min_mw")),
+                nominal_mw=opt_float(f"{lw}.nominal_mw", item.get("nominal_mw")),
                 note=opt_str(f"{lw}.note", item.get("note")),
             )
         )
@@ -162,8 +210,65 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
             console=opt_str(f"{w}.power_meter.console", pm.get("console")),
             sensor_model=opt_str(f"{w}.power_meter.sensor_model", pm.get("sensor_model")),
             sensor_serial=opt_str(f"{w}.power_meter.sensor_serial", pm.get("sensor_serial")),
+            calibration_date=cal,
+            calibration_interval_months=cal_months if cal_months is not None else 12.0,
         ),
         lasers=tuple(lasers),
+        method=opt_str(f"{w}.method", data.get("method")),
+        tracking=parse_tracking(f"{w}.tracking", data.get("tracking") or {}),
+    )
+
+
+def parse_tracking(w: str, data: Any) -> Tracking:
+    """Validate the ``tracking`` table of a profile."""
+    from powerwidget.tracking.metrics import METRICS
+    from powerwidget.tracking.westgard import parse_rules
+
+    if not isinstance(data, dict):
+        raise ConfigError(f"{w}: expected a table")
+    check_keys(
+        w,
+        data,
+        {"baseline_sessions", "provisional", "metrics", "rules", "trend_sessions", "overdue_days"},
+    )
+    n = data.get("baseline_sessions", 20)
+    if not isinstance(n, int) or isinstance(n, bool) or n < 5:
+        raise ConfigError(f"{w}.baseline_sessions: a whole number of at least 5 (TRK-04)")
+    provisional = data.get("provisional", True)
+    if not isinstance(provisional, bool):
+        raise ConfigError(f"{w}.provisional: true or false")
+    metrics = data.get("metrics", list(DEFAULT_TRACKED))
+    if not isinstance(metrics, list) or not metrics:
+        raise ConfigError(f"{w}.metrics: give a list of metric names")
+    for m in metrics:
+        if m not in METRICS:
+            raise ConfigError(f"{w}.metrics: unknown metric {m!r}; known: {sorted(METRICS)}")
+    rules_raw = data.get("rules", {})
+    if not isinstance(rules_raw, dict):
+        raise ConfigError(f"{w}.rules: expected a table of metric: [rules]")
+    rules: dict[str, tuple[str, ...]] = {}
+    for metric, names in rules_raw.items():
+        if metric not in METRICS:
+            raise ConfigError(f"{w}.rules: unknown metric {metric!r}")
+        if not isinstance(names, list):
+            raise ConfigError(f"{w}.rules.{metric}: expected a list of rule names")
+        try:
+            rules[metric] = tuple(r.value for r in parse_rules(names))
+        except ValueError as exc:
+            raise ConfigError(f"{w}.rules.{metric}: {exc}") from None
+    trend = data.get("trend_sessions", 10)
+    if not isinstance(trend, int) or isinstance(trend, bool) or trend < 3:
+        raise ConfigError(f"{w}.trend_sessions: a whole number of at least 3 (TRK-10)")
+    overdue = opt_float(f"{w}.overdue_days", data.get("overdue_days", 30))
+    if overdue is None or overdue <= 0:
+        raise ConfigError(f"{w}.overdue_days: a positive number of days (TRK-12)")
+    return Tracking(
+        baseline_sessions=n,
+        provisional=provisional,
+        metrics=tuple(metrics),
+        rules=rules,
+        trend_sessions=trend,
+        overdue_days=overdue,
     )
 
 
