@@ -80,7 +80,7 @@ def test_cp1252_console_does_not_crash(monkeypatch, capfd) -> None:
     from powerwidget.automation import cli
 
     raw = io.BytesIO()
-    console = io.TextIOWrapper(raw, encoding="cp1252")
+    console = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")
     monkeypatch.setattr(sys, "stdout", console)
     cli.safe_console()
     print("PASS mean ≤ 1e-9 · lsm980 → ok", file=sys.stdout)
