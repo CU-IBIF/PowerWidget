@@ -71,3 +71,18 @@ def test_licence_policy() -> None:
     assert not lic.is_acceptable(["GPL-3.0-or-later"])
     assert not lic.is_acceptable(["GNU General Public License v2 (GPLv2)"])
     assert lic.main([]) == 0
+
+
+@pytest.mark.req("NFR-04", "NFR-05")
+def test_cp1252_console_does_not_crash(monkeypatch, capfd) -> None:
+    import io
+
+    from powerwidget.automation import cli
+
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+    cli.safe_console()
+    print("PASS mean ≤ 1e-9 · lsm980 → ok", file=sys.stdout)
+    console.flush()
+    assert raw.getvalue() == "PASS mean ? 1e-9 · lsm980 ? ok\n".encode("cp1252")

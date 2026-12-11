@@ -20,6 +20,7 @@ configuration error.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import sys
@@ -498,10 +499,21 @@ def cmd_gui(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     return launch(config, args.port, open_browser=not args.no_browser)
 
 
+def safe_console() -> None:
+    """Never fail on a character the console cannot show (e.g. ≤ or · on a cp1252 console)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):  # a closed stream
+                reconfigure(errors="replace")
+
+
 def main(
     argv: Sequence[str] | None = None, out: TextIO | None = None, err: TextIO | None = None
 ) -> int:
     """Run the CLI; returns the exit status."""
+    if out is None or err is None:
+        safe_console()
     out = out or sys.stdout
     err = err or sys.stderr
     if argv is None and len(sys.argv) == 1 and getattr(sys, "frozen", False):
