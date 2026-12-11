@@ -62,7 +62,10 @@ def test_sessions_split_by_time_gap(db, cfg, opm_session) -> None:
 @pytest.mark.req("IMP-06")
 def test_time_zone_stored_as_utc(tmp_config, opm_session) -> None:
     p = tmp_config / "instruments" / "lsm980.yaml"
-    p.write_text(p.read_text().replace("timezone: null", "timezone: America/Denver"))
+    p.write_text(
+        p.read_text(encoding="utf-8").replace("timezone: null", "timezone: America/Denver"),
+        encoding="utf-8",
+    )
     from powerwidget.settings import load_config
 
     cfg = load_config(tmp_config)
@@ -179,7 +182,12 @@ def test_sensor_change_flagged(db, cfg, opm_session) -> None:
 @pytest.mark.req("MDA-04")
 def test_calibration_age(tmp_config, opm_session) -> None:
     p = tmp_config / "instruments" / "lsm980.yaml"
-    p.write_text(p.read_text().replace("calibration_date: null", "calibration_date: 2025-06-01"))
+    p.write_text(
+        p.read_text(encoding="utf-8").replace(
+            "calibration_date: null", "calibration_date: 2025-06-01"
+        ),
+        encoding="utf-8",
+    )
     from powerwidget.settings import load_config
 
     cfg = load_config(tmp_config)

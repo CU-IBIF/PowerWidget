@@ -417,6 +417,14 @@ def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
     print(f"Instruments: {', '.join(sorted(cfg.profiles)) or 'none'}", file=out)
     print(f"Methods:     {', '.join(m.label for m in cfg.methods.values()) or 'none'}", file=out)
     print(f"Settings:    {cfg.settings.source}; database {cfg.settings.database}", file=out)
+    from powerwidget.automation.config import load_automation
+
+    auto = load_automation(cfg)
+    print(
+        f"Automation:  {auto.source}; {len(auto.watch)} watch folder(s); ingest "
+        f"{auto.ingest.text}, trend report {auto.trend_report.text}, backup {auto.backup.text}",
+        file=out,
+    )
     for problem in problems:
         print(f"PROBLEM: {problem}", file=out)
     return 1 if problems else 0
@@ -467,6 +475,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     db_cli.register(sub)
     db_cli.register_reports(sub)
+    from powerwidget.automation import ops_cli
+
+    ops_cli.register_ops(sub)
     p = sub.add_parser("gui", help="open the web interface (this computer only)")
     p.add_argument("--config", help="configuration folder (default: ./config)")
     p.add_argument("--port", type=int, default=8501)

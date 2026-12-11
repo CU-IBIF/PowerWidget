@@ -35,6 +35,7 @@ dev = [
     "mypy>=1.11",
     "pre-commit>=3.7",
     "ruff>=0.6",
+    "pandas-stubs",
     "types-openpyxl",
     "types-PyYAML",
     "types-reportlab",

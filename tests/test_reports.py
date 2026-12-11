@@ -114,7 +114,9 @@ def test_publish_never_overwrites_and_versions(history) -> None:
     second = publish(db, cfg, rep, **kw)
     assert second.version == 2 and second.files["html"].name.endswith("_2.html")
     assert first.files["pdf"].read_bytes() == before  # approved issue untouched
-    assert "replaces issue 1 (approved by Test Operator" in second.files["html"].read_text()
+    assert "replaces issue 1 (approved by Test Operator" in second.files["html"].read_text(
+        encoding="utf-8"
+    )
     row = db.report_version("session", "lsm980/3")
     assert row["replaces"] == first.report_id and row["sha256"]
 
@@ -198,8 +200,8 @@ def test_status_file_and_alert(history, tmp_path: Path) -> None:
     c488 = next(c for c in doc["configurations"] if c["laser"] == "488")
     assert c488["status"] == "FAIL" and c488["overdue"] is False
     status, alert = write_status(db, cfg, "lsm980", tmp_path, now=datetime(2026, 7, 1))
-    assert json.loads(status.read_text())["instrument"] == "lsm980"
-    assert alert is not None and "FAIL  lsm980 · 488" in alert.read_text()
+    assert json.loads(status.read_text(encoding="utf-8"))["instrument"] == "lsm980"
+    assert alert is not None and "FAIL  lsm980 · 488" in alert.read_text(encoding="utf-8")
     db.set_excluded(24, True, "known", laser="488")
     db.set_excluded(23, True, "known", laser="488")
     late = status_document(db, cfg, "lsm980", now=datetime(2026, 12, 1))

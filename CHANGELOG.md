@@ -33,3 +33,9 @@ All notable changes are listed here. The format follows
   Data, Sessions, Trends (interactive LJ chart, PNG and CSV download),
   Lookup, Instruments (spec limits and meter data saved as a new profile
   version), and Events & audit (events, approvals, audit trail).
+- M5: `config/automation.yaml` with watch folders (instrument by folder,
+  file-name pattern, or sensor serial) and schedules; `powerwidget run`
+  with job state, locking, run logs and summaries, session and trend
+  reports, and alert files; verified database backups with retention and a
+  restore check (`backup`); `selftest` IQ/OQ record for sign-off. Schedule
+  words and the backup design are ported from PSFWidget.
