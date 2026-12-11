@@ -81,3 +81,32 @@ def test_ingest_exit_status_on_rejection(cli, opm_session) -> None:
         "ingest", str(d), "--instrument", "lsm980", "--database", str(d.parent / "x.sqlite")
     )
     assert code == 1 and "REJECTED" in out and "5 loaded" in out
+
+
+@pytest.mark.req("UI-02", "REP-01", "REP-02", "REP-04", "QA-02", "UI-07", "REP-08")
+def test_report_commands(cli, history, tmp_config: Path) -> None:
+    cfg, _ = history(sessions=22, spec_488=0.85)
+    code, out, _ = cli("report", "session", "22")
+    assert code == 0 and "issue 1" in out and ".pdf" in out
+    code, out, _ = cli("report", "trend", "--instrument", "lsm980", "--format", "html")
+    assert code == 0 and ".html" in out and ".pdf" not in out
+    code, out, _ = cli("reports")
+    assert code == 0 and "session" in out and "trend" in out
+    assert cli("approve", "1", "--decision", "approved", "--meaning", "reviewed")[0] == 0
+    assert "approved" in cli("reports", "--kind", "session")[1]
+    code, out, _ = cli("export", "--instrument", "lsm980", "--format", "xlsx")
+    assert code == 0 and ".xlsx" in out
+    code, out, _ = cli("status", "--instrument", "lsm980")
+    assert code in (0, 1) and "FAIL" in out
+    assert (cfg.settings.output_root / "status" / "lsm980_ALERT.txt").exists()
+    code, out, _ = cli("lookup", "--instrument", "lsm980", "--laser", "488")
+    assert code == 0 and "mW" in out
+    code, out, _ = cli("lookup", "--instrument", "lsm980")
+    assert code == 0 and "639" in out
+    csv_out = tmp_config.parent / "audit.csv"
+    code, out, _ = cli("audit", "-o", str(csv_out), "--report")
+    assert code == 0 and csv_out.read_text(encoding="utf-8").startswith("id,")
+    folder = tmp_config.parent / "bundle"
+    assert cli("bundle", "export", str(folder))[0] == 0
+    code, out, _ = cli("bundle", "import", str(folder))
+    assert code == 0 and "duplicates: 110" in out

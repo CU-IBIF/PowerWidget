@@ -629,6 +629,16 @@ class Database:
             key=lambda k: (k[0], k[1] is None, k[1] or 0.0, k[2]),
         )
 
+    def metric_keys(self, instrument: str) -> list[tuple[str, float | None, str, str]]:
+        """Distinct ``(laser, set_point, plane, metric)`` with values, for an instrument."""
+        rows = self.conn.execute(
+            "SELECT DISTINCT m.laser, m.set_point, c.plane, m.metric FROM current_computations c "
+            "JOIN sessions s ON s.id = c.session_id JOIN metrics m ON m.computation_id = c.id "
+            "WHERE s.instrument = ?",
+            (instrument,),
+        ).fetchall()
+        return [(r[0], r[1], r[2], r[3]) for r in rows]
+
     def instruments(self) -> list[str]:
         """Instruments with sessions."""
         return [

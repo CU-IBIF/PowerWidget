@@ -11,12 +11,13 @@ backup_dir: backups
 noise_floor_mw: 0.001         # readings below this are excluded and counted (MET-06)
 max_power_mw: 5000            # plausibility limit when validating files (IMP-08)
 
-# Output file names, without extension (REP-05). Fields: {root} {instrument}
-# {laser} {YYYY} {MM} {DD} {YYYY-MM-DD} {HHMM} {session}. Files are never overwritten.
+# Output file names, relative to output_root and without extension (REP-05),
+# as in PSFWidget. Tokens: {instrument} {laser} {date} {yyyy} {mm} {dd} {hhmm}
+# {session} {kind}. Existing files are never overwritten (_2, _3, … is added).
 templates:
-  session_report: "{root}/{instrument}/{YYYY}/{YYYY-MM-DD}_{HHMM}_power_session"
-  trend_report: "{root}/{instrument}/trends/{YYYY-MM-DD}_power_trend"
-  export: "{root}/{instrument}/exports/{YYYY-MM-DD}_power_export"
+  session_report: "{instrument}/{yyyy}/{date}_{hhmm}_power_session"
+  trend_report: "{instrument}/trends/{date}_power_trend"
+  export: "{instrument}/exports/{date}_power_export"
 
 branding:                     # REP-09
   facility: CU-IBIF

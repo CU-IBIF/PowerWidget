@@ -103,8 +103,11 @@ def cmd_show(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     cfg = config_of(args)
     with open_db(args, cfg) as db:
         s = db.session(args.session)
-        print(f"Session {s.id}: {s.instrument}  {local(s.start, s.timezone)} – "
-              f"{local(s.end, s.timezone)}", file=out)  # fmt: skip
+        print(
+            f"Session {s.id}: {s.instrument}  {local(s.start, s.timezone)} – "
+            f"{local(s.end, s.timezone)}",
+            file=out,
+        )
         method = (
             f"{s.method_id} rev {s.method_revision} ({(s.method_sha256 or '')[:12]}) "
             f"[{s.method_status}]"
@@ -287,3 +290,317 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     pl.add_argument("--instrument", required=True)
     add_common(pl)
     pl.set_defaults(func=cmd_event)
+
+
+# ------------------------------------------------------------------ reports and exports (M2/M3)
+def cmd_report(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Issue a session or trend report (REP-01, REP-02)."""
+    from powerwidget.exports import parse_day
+    from powerwidget.report.publish import publish
+    from powerwidget.report.session import build_session_report, session_json
+    from powerwidget.report.trend import build_trend_report
+    from powerwidget.tracking.store import utc_now
+
+    cfg = config_of(args)
+    formats = tuple(f.strip() for f in args.format.split(","))
+    with open_db(args, cfg) as db:
+        if args.report_command == "session":
+            s = db.session(args.session)
+            rep, _ = build_session_report(db, cfg, args.session)
+            pub = publish(
+                db,
+                cfg,
+                rep,
+                kind="session",
+                subject=f"{s.instrument}/{s.id}",
+                template="session_report",
+                when=s.start,
+                instrument=s.instrument,
+                session=s.id,
+                formats=formats,
+                extra={"json": session_json(db, cfg, s.id)},
+            )
+        else:
+            profile = cfg.profile(args.instrument)
+            rep, _ = build_trend_report(
+                db,
+                cfg,
+                profile.id,
+                laser=args.laser,
+                start=parse_day(args.start),
+                end=parse_day(args.end),
+            )
+            subject = profile.id + (f"/{args.laser}" if args.laser else "")
+            pub = publish(
+                db,
+                cfg,
+                rep,
+                kind="trend",
+                subject=subject,
+                template="trend_report",
+                when=utc_now(),
+                instrument=profile.id,
+                laser=args.laser,
+                formats=formats,
+            )
+    status = rep.status.value if rep.status else "-"
+    print(f"Report {pub.report_id} (issue {pub.version}), status {status}:", file=out)
+    for p in pub.files.values():
+        print(f"  {p}", file=out)
+    return 0
+
+
+def cmd_export(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Export readings and metrics as CSV or XLSX (REP-04)."""
+    from powerwidget.exports import export_tables, parse_day
+    from powerwidget.report.paths import render, token_values
+    from powerwidget.tracking.store import utc_now
+
+    cfg = config_of(args)
+    profile = cfg.profile(args.instrument)
+    lasers = [profile.laser(x).id for x in args.laser] if args.laser else None
+    if args.output:
+        base = Path(args.output)
+    else:
+        values = token_values(instrument=profile.id, when=utc_now(), kind="export")
+        base = render(cfg.settings.templates["export"], cfg.settings.output_root, values)
+    with open_db(args, cfg) as db:
+        written = export_tables(
+            db,
+            profile.id,
+            base,
+            fmt=args.format,
+            lasers=lasers,
+            start=parse_day(args.start),
+            end=parse_day(args.end),
+        )
+    for p in written:
+        print(f"Wrote {p}", file=out)
+    return 0
+
+
+def cmd_bundle(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Export or import a bundle to move results between machines (TRK-11)."""
+    from powerwidget.exports import export_bundle, import_bundle
+
+    cfg = config_of(args)
+    with open_db(args, cfg) as db:
+        if args.bundle_command == "export":
+            path = export_bundle(db, Path(args.folder), args.instrument)
+            print(f"Wrote {path}", file=out)
+        else:
+            counts = import_bundle(db, cfg, Path(args.folder))
+            print(", ".join(f"{k}: {v}" for k, v in counts.items()), file=out)
+    return 0
+
+
+def cmd_status(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Write the QA status file (REP-08) and print it."""
+    from powerwidget.api import write_status
+
+    cfg = config_of(args)
+    instruments = [args.instrument] if args.instrument else sorted(cfg.profiles)
+    folder = Path(args.folder) if args.folder else cfg.settings.output_root / "status"
+    worst = 0
+    with open_db(args, cfg) as db:
+        for inst in instruments:
+            path, alert = write_status(db, cfg, inst, folder)
+            import json as _json
+
+            data = _json.loads(path.read_text(encoding="utf-8"))
+            print(f"{inst}: {data['overall']}  ({path})", file=out)
+            for c in data["configurations"]:
+                print(f"  {c['laser']:<5} {c['status']:<14} {'; '.join(c['reasons'])}", file=out)
+            if alert:
+                print(f"  ALERT written: {alert}", file=out)
+                worst = 1
+    return worst
+
+
+def cmd_reports(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """List issued reports, or approve or reject one (QA-02)."""
+    cfg = config_of(args)
+    with open_db(args, cfg) as db:
+        if args.command == "approve":
+            db.approve(args.report, args.decision, args.meaning, args.comment or "")
+            print(f"Report {args.report} {args.decision} by {db.actor}", file=out)
+            return 0
+        for r in db.reports(args.kind):
+            decision = f"{r['decision']} by {r['signed_by']}" if r["decision"] else "not reviewed"
+            print(
+                f"{r['id']:>4}  {r['kind']:<8} {r['subject']:<14} issue {r['version']:<3} "
+                f"{r['status']:<14} {decision:<28} {r['path']}",
+                file=out,
+            )
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Export the audit trail for a date range (QA-06)."""
+    import csv
+
+    from powerwidget.exports import parse_day
+
+    cfg = config_of(args)
+    with open_db(args, cfg) as db:
+        rows = db.audit_log(parse_day(args.start), parse_day(args.end))
+        if args.output:
+            path = Path(args.output)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("w", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(
+                    fh,
+                    fieldnames=["id", "at", "actor", "host", "action", "tbl", "row_id", "details"],
+                )
+                w.writeheader()
+                w.writerows(rows)
+            print(f"Wrote {len(rows)} entries to {path}", file=out)
+        if args.report:
+            from powerwidget.report import document as doc
+            from powerwidget.report.publish import publish
+            from powerwidget.report.session import branding
+            from powerwidget.tracking.store import utc_now
+
+            rep = doc.Report(
+                title="PowerWidget audit trail",
+                subtitle=f"{args.start or 'start'} to {args.end or 'latest'}; {len(rows)} entries",
+                status=None,
+                generated_utc=utc_now(),
+                blocks=(
+                    doc.Table(
+                        ("When (UTC)", "Who", "Host", "Action", "Record"),
+                        tuple(
+                            (
+                                r["at"],
+                                r["actor"],
+                                r["host"],
+                                r["action"],
+                                f"{r['tbl']} {r['row_id'] or ''}",
+                            )
+                            for r in rows
+                        ),
+                    ),
+                ),
+                branding=branding(cfg),
+            )
+            pub = publish(
+                db,
+                cfg,
+                rep,
+                kind="audit",
+                subject="audit",
+                template="export",
+                when=utc_now(),
+                instrument="all",
+                formats=("html", "pdf"),
+            )
+            print(f"Wrote {pub.main}", file=out)
+        if not args.output and not args.report:
+            for r in rows:
+                print(
+                    f"{r['at']}  {r['actor']:<16} {r['action']:<20} "
+                    f"{r['tbl']} {r['row_id'] or ''}",
+                    file=out,
+                )
+    return 0
+
+
+def cmd_lookup(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Look up the measured power of a laser (UI-07, MET-05)."""
+    from powerwidget.api import latest_table, lookup
+
+    cfg = config_of(args)
+    with open_db(args, cfg) as db:
+        if args.laser is None:
+            for r in latest_table(db, cfg, args.instrument):
+                sp = "–" if r["set_point_pct"] is None else f"{r['set_point_pct']:g} %"
+                print(
+                    f"{r['laser']:<5} {sp:>7}  {r['power_mw']:.5g} mW  session {r['session']} "
+                    f"({local(r['measured_at'], cfg.profile(args.instrument).timezone)})",
+                    file=out,
+                )
+            return 0
+        at = datetime.fromisoformat(args.at) if args.at else None
+        res = lookup(db, cfg, args.instrument, args.laser, args.set_point, at)
+    if res is None:
+        print("No valid measurement found", file=out)
+        return 1
+    sp = "" if res.set_point is None else f" at {res.set_point:g} %"
+    print(
+        f"{res.instrument} laser {res.laser}{sp}: {res.power_mw:.5g} mW, session {res.session_id} "
+        f"({res.measured_at:%Y-%m-%d}), {res.status.value}",
+        file=out,
+    )
+    return 0
+
+
+def register_reports(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """Add report, export, status, approval, audit, and lookup commands."""
+    p = sub.add_parser("report", help="issue a session or trend report (HTML and PDF)")
+    rsub = p.add_subparsers(dest="report_command", required=True)
+    ps = rsub.add_parser("session", help="report of one session")
+    ps.add_argument("session", type=int)
+    pt = rsub.add_parser("trend", help="trend report of an instrument")
+    pt.add_argument("--instrument", required=True)
+    pt.add_argument("--laser")
+    pt.add_argument("--from", dest="start", help="YYYY-MM-DD")
+    pt.add_argument("--to", dest="end", help="YYYY-MM-DD")
+    for q in (ps, pt):
+        q.add_argument("--format", default="html,pdf", help="html, pdf, or both (default)")
+        add_common(q)
+        q.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("export", help="export readings and metrics (CSV or XLSX)")
+    p.add_argument("--instrument", required=True)
+    p.add_argument("--laser", action="append", help="repeat for several lasers (default: all)")
+    p.add_argument("--from", dest="start")
+    p.add_argument("--to", dest="end")
+    p.add_argument("--format", choices=("csv", "xlsx"), default="csv")
+    p.add_argument("-o", "--output", help="file name without extension (default: template)")
+    add_common(p)
+    p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("bundle", help="move results between machines")
+    bsub = p.add_subparsers(dest="bundle_command", required=True)
+    pe = bsub.add_parser("export", help="write source files and a manifest to a folder")
+    pe.add_argument("folder")
+    pe.add_argument("--instrument")
+    pi = bsub.add_parser("import", help="load a bundle written by 'bundle export'")
+    pi.add_argument("folder")
+    for q in (pe, pi):
+        add_common(q)
+        q.set_defaults(func=cmd_bundle)
+
+    p = sub.add_parser("status", help="write and show the QA status file per instrument")
+    p.add_argument("--instrument")
+    p.add_argument("--folder", help="default: <output_root>/status")
+    add_common(p)
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("reports", help="list issued reports")
+    p.add_argument("--kind", choices=("session", "trend", "audit"))
+    add_common(p)
+    p.set_defaults(func=cmd_reports)
+    p = sub.add_parser("approve", help="approve or reject an issued report")
+    p.add_argument("report", type=int)
+    p.add_argument("--decision", choices=("approved", "rejected"), required=True)
+    p.add_argument("--meaning", required=True, help="e.g. 'reviewed and approved'")
+    p.add_argument("--comment")
+    add_common(p)
+    p.set_defaults(func=cmd_reports)
+
+    p = sub.add_parser("audit", help="show or export the audit trail")
+    p.add_argument("--from", dest="start")
+    p.add_argument("--to", dest="end")
+    p.add_argument("-o", "--output", help="write CSV here")
+    p.add_argument("--report", action="store_true", help="also issue an HTML/PDF report")
+    add_common(p)
+    p.set_defaults(func=cmd_audit)
+
+    p = sub.add_parser("lookup", help="measured power of a laser (latest, or at a date)")
+    p.add_argument("--instrument", required=True)
+    p.add_argument("--laser", help="omit for the latest value of every laser")
+    p.add_argument("--set-point", type=float)
+    p.add_argument("--at", help="YYYY-MM-DD[THH:MM]: latest valid session on or before")
+    add_common(p)
+    p.set_defaults(func=cmd_lookup)

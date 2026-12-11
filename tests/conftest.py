@@ -75,3 +75,42 @@ def db(cfg):
 
     with Database(cfg.settings.database, "Test Operator", host="test-host") as d:
         yield d
+
+
+def set_profile(config: Path, old: str, new: str) -> None:
+    """Edit the lsm980 profile of a test configuration."""
+    p = config / "instruments" / "lsm980.yaml"
+    text = p.read_text(encoding="utf-8")
+    assert old in text, old
+    p.write_text(text.replace(old, new), encoding="utf-8")
+
+
+@pytest.fixture
+def history(tmp_config: Path, tmp_path: Path):
+    """Build a database with a synthetic history (LJ-SIM); returns (cfg, db) factory."""
+    from powerwidget.ingest import ingest
+    from powerwidget.settings import load_config
+    from powerwidget.synthetic import write_history
+    from powerwidget.tracking.store import Database
+
+    opened = []
+
+    def make(sessions=24, *, spec_488=None, baseline=None, **kw):
+        if spec_488 is not None:
+            set_profile(
+                tmp_config,
+                '{ id: "488", wavelength_nm: 488, aliases: ["488 nm", "L488"], spec_min_mw: null }',
+                f'{{ id: "488", wavelength_nm: 488, aliases: ["488 nm", "L488"], spec_min_mw: {spec_488} }}',
+            )
+        if baseline is not None:
+            set_profile(tmp_config, "baseline_sessions: 20 ", f"baseline_sessions: {baseline} ")
+        cfg = load_config(tmp_config)
+        write_history(tmp_path / "lj", sessions=sessions, **kw)
+        db = Database(cfg.settings.database, "Test Operator", host="test-host")
+        opened.append(db)
+        ingest(db, cfg, [tmp_path / "lj"], instrument="lsm980")
+        return cfg, db
+
+    yield make
+    for db in opened:
+        db.close()

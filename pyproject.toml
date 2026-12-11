@@ -19,8 +19,12 @@ classifiers = [
 ]
 dynamic = ["version"]
 dependencies = [
+    "matplotlib>=3.8",
     "numpy>=1.26",
+    "openpyxl>=3.1",
     "PyYAML>=6.0",
+    "reportlab>=4.0",
+    "streamlit>=1.40",
     "tzdata; sys_platform == 'win32'",  # IANA time zones for zoneinfo on Windows
 ]
 
@@ -31,7 +35,9 @@ dev = [
     "mypy>=1.11",
     "pre-commit>=3.7",
     "ruff>=0.6",
+    "types-openpyxl",
     "types-PyYAML",
+    "types-reportlab",
 ]
 
 [project.scripts]
@@ -83,6 +89,7 @@ convention = "numpy"
 "tests/**" = ["D", "E501", "PT018"]
 "tools/**" = ["D", "E501"]
 "src/powerwidget/methods/sheet.py" = ["E501"]  # inline CSS
+"src/powerwidget/report/render_*.py" = ["E501", "RUF001"]  # ported from PSFWidget unchanged
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

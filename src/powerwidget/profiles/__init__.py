@@ -27,6 +27,8 @@ class Laser:
     spec_min_mw: float | None = None  # specified minimum power at the measurement plane
     nominal_mw: float | None = None  # nominal maximum output of the laser (MET-02)
     note: str | None = None
+    targets: dict[str, tuple[float, float]] = field(default_factory=dict)
+    """User-entered control limits per metric: ``metric → (mean, sd)`` (TRK-04)."""
 
 
 @dataclass(frozen=True)
@@ -169,7 +171,16 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
         check_keys(
             lw,
             item,
-            {"id", "wavelength_nm", "aliases", "model", "spec_min_mw", "nominal_mw", "note"},
+            {
+                "id",
+                "wavelength_nm",
+                "aliases",
+                "model",
+                "spec_min_mw",
+                "nominal_mw",
+                "note",
+                "targets",
+            },
             {"id", "wavelength_nm"},
         )
         wl = opt_float(f"{lw}.wavelength_nm", item["wavelength_nm"])
@@ -177,6 +188,7 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
         aliases = item.get("aliases", [])
         if not isinstance(aliases, list):
             raise ConfigError(f"{lw}.aliases: expected a list")
+        targets = _targets(f"{lw}.targets", item.get("targets") or {})
         lasers.append(
             Laser(
                 id=str(item["id"]),
@@ -186,6 +198,7 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
                 spec_min_mw=opt_float(f"{lw}.spec_min_mw", item.get("spec_min_mw")),
                 nominal_mw=opt_float(f"{lw}.nominal_mw", item.get("nominal_mw")),
                 note=opt_str(f"{lw}.note", item.get("note")),
+                targets=targets,
             )
         )
     ids = [laser.id for laser in lasers]
@@ -217,6 +230,27 @@ def parse_profile(data: dict[str, Any], *, source: str, sha256: str) -> Profile:
         method=opt_str(f"{w}.method", data.get("method")),
         tracking=parse_tracking(f"{w}.tracking", data.get("tracking") or {}),
     )
+
+
+def _targets(w: str, data: Any) -> dict[str, tuple[float, float]]:
+    """``metric: {mean: x, sd: y}`` entries (TRK-04)."""
+    from powerwidget.tracking.metrics import METRICS
+
+    if not isinstance(data, dict):
+        raise ConfigError(f"{w}: expected a table of metric: {{mean, sd}}")
+    out = {}
+    for metric, v in data.items():
+        if metric not in METRICS:
+            raise ConfigError(f"{w}: unknown metric {metric!r}")
+        if not isinstance(v, dict):
+            raise ConfigError(f"{w}.{metric}: expected {{mean: …, sd: …}}")
+        check_keys(f"{w}.{metric}", v, {"mean", "sd"}, {"mean", "sd"})
+        mean = opt_float(f"{w}.{metric}.mean", v["mean"])
+        sd = opt_float(f"{w}.{metric}.sd", v["sd"])
+        if mean is None or sd is None or sd <= 0:
+            raise ConfigError(f"{w}.{metric}: mean and a positive sd are needed")
+        out[metric] = (mean, sd)
+    return out
 
 
 def parse_tracking(w: str, data: Any) -> Tracking:

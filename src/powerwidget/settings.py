@@ -21,11 +21,12 @@ from powerwidget.errors import ConfigError
 from powerwidget.mappings import Mapping, load_mappings
 from powerwidget.methods import Method, load_methods
 from powerwidget.profiles import Profile, load_profiles
+from powerwidget.report.paths import TemplateError, check_template
 
 DEFAULT_TEMPLATES = {
-    "session_report": "{root}/{instrument}/{YYYY}/{YYYY-MM-DD}_{HHMM}_power_session",
-    "trend_report": "{root}/{instrument}/trends/{YYYY-MM-DD}_power_trend",
-    "export": "{root}/{instrument}/exports/{YYYY-MM-DD}_power_export",
+    "session_report": "{instrument}/{yyyy}/{date}_{hhmm}_power_session",
+    "trend_report": "{instrument}/trends/{date}_power_trend",
+    "export": "{instrument}/exports/{date}_power_export",
 }
 
 
@@ -103,9 +104,11 @@ def parse_settings(data: dict[str, Any], *, base: Path, source: str, sha256: str
         raise ConfigError(f"{w}.templates: expected a table")
     check_keys(f"{w}.templates", raw_t, set(DEFAULT_TEMPLATES))
     for k, v in raw_t.items():
-        text = opt_str(f"{w}.templates.{k}", v)
-        if not text or "{root}" not in text:
-            raise ConfigError(f"{w}.templates.{k}: must start from {{root}}")
+        text = opt_str(f"{w}.templates.{k}", v) or ""
+        try:
+            check_template(text)
+        except TemplateError as exc:
+            raise ConfigError(f"{w}.templates.{k}: {exc}") from None
         templates[k] = text
     raw_b = data.get("branding") or {}
     if not isinstance(raw_b, dict):

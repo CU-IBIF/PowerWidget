@@ -466,6 +466,7 @@ def build_parser() -> argparse.ArgumentParser:
     from powerwidget.automation import db_cli
 
     db_cli.register(sub)
+    db_cli.register_reports(sub)
     return parser
 
 

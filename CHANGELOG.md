@@ -18,3 +18,14 @@ All notable changes are listed here. The format follows
   `summarize`, `method sheet`, and `check-config` commands.
 - Requirements MDA-08, MDA-09, REP-10 and user need UN-15 (measurement
   method).
+- M1: append-only SQLite results database with audit trail, folder ingest
+  with archive copies and duplicate detection, metadata, exclusions, events,
+  and recompute (`ingest`, `sessions`, `show`, `metadata`, `exclude`,
+  `include`, `event`, `recompute`).
+- M2: session reports in HTML and PDF (status, power, metadata, figures,
+  warnings, provenance), never overwritten and versioned with approvals;
+  CSV / XLSX export; status file and alert file per instrument.
+- M3: baselines (in progress, provisional, established, target) cut at
+  rebaseline events, Levey-Jennings charts, Westgard rules (ported from
+  PSFWidget), trend reports, overdue checks, lookup of the power at a date,
+  and bundles to move results between machines.
