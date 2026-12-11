@@ -33,6 +33,7 @@ EVENT_KINDS = (
     "fiber or alignment",
     "power meter recalibration",
     "power meter replacement",
+    "profile change",
     "other",
 )
 

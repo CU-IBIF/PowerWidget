@@ -467,7 +467,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     db_cli.register(sub)
     db_cli.register_reports(sub)
+    p = sub.add_parser("gui", help="open the web interface (this computer only)")
+    p.add_argument("--config", help="configuration folder (default: ./config)")
+    p.add_argument("--port", type=int, default=8501)
+    p.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    p.set_defaults(func=cmd_gui)
     return parser
+
+
+def cmd_gui(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Open the web interface (UI-01)."""
+    from powerwidget.gui.launch import ADDRESS, launch
+    from powerwidget.settings import load_config
+
+    config = _config_dir(args.config)
+    load_config(config)  # fail here, with a clear message, if the configuration is broken
+    print(f"PowerWidget web interface on http://{ADDRESS}:{args.port} (Ctrl+C to stop)", file=out)
+    return launch(config, args.port, open_browser=not args.no_browser)
 
 
 def main(

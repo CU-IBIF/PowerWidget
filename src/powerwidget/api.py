@@ -21,11 +21,12 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from powerwidget.report.document import Status
+from powerwidget.report.publish import Published
 from powerwidget.settings import Config, load_config
 from powerwidget.status import laser_status, session_status
 from powerwidget.tracking.control import all_series, overdue
@@ -224,3 +225,131 @@ __all__ = [
     "status_document",
     "write_status",
 ]
+
+
+# ------------------------------------------------------------ issue outputs
+def issue_session_report(
+    db: Database, cfg: Config, session_id: int, formats: tuple[str, ...] = ("html", "pdf")
+) -> tuple[Published, Status | None]:
+    """Build and publish the report of one session (REP-01, QA-02)."""
+    from powerwidget.report.publish import publish
+    from powerwidget.report.session import build_session_report, session_json
+
+    s = db.session(session_id)
+    rep, _ = build_session_report(db, cfg, session_id)
+    pub = publish(
+        db,
+        cfg,
+        rep,
+        kind="session",
+        subject=f"{s.instrument}/{s.id}",
+        template="session_report",
+        when=s.start,
+        instrument=s.instrument,
+        session=s.id,
+        formats=formats,
+        extra={"json": session_json(db, cfg, s.id)},
+    )
+    return pub, rep.status
+
+
+def issue_trend_report(
+    db: Database,
+    cfg: Config,
+    instrument: str,
+    *,
+    laser: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    formats: tuple[str, ...] = ("html", "pdf"),
+) -> tuple[Published, Status | None]:
+    """Build and publish a trend report (REP-02)."""
+    from powerwidget.report.publish import publish
+    from powerwidget.report.trend import build_trend_report
+    from powerwidget.tracking.store import utc_now
+
+    profile = cfg.profile(instrument)
+    lid = profile.laser(laser).id if laser else None
+    rep, _ = build_trend_report(db, cfg, profile.id, laser=lid, start=start, end=end)
+    pub = publish(
+        db,
+        cfg,
+        rep,
+        kind="trend",
+        subject=profile.id + (f"/{lid}" if lid else ""),
+        template="trend_report",
+        when=utc_now(),
+        instrument=profile.id,
+        laser=lid,
+        formats=formats,
+    )
+    return pub, rep.status
+
+
+def export_base(cfg: Config, instrument: str) -> Path:
+    """Default export file name (without extension) from the ``export`` template."""
+    from powerwidget.report.paths import render, token_values
+    from powerwidget.tracking.store import utc_now
+
+    values = token_values(instrument=instrument, when=utc_now(), kind="export")
+    return render(cfg.settings.templates["export"], cfg.settings.output_root, values)
+
+
+AUDIT_COLUMNS = ("id", "at", "actor", "host", "action", "tbl", "row_id", "details")
+
+
+def write_audit_csv(rows: list[dict[str, Any]], path: Path) -> Path:
+    """Write audit entries as CSV (QA-06)."""
+    import csv
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(AUDIT_COLUMNS), extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    return path
+
+
+def issue_audit_report(
+    db: Database, cfg: Config, start: date | None = None, end: date | None = None
+) -> Published:
+    """Publish the audit trail for a date range as HTML and PDF (QA-06)."""
+    from powerwidget.report import document as doc
+    from powerwidget.report.publish import publish
+    from powerwidget.report.session import branding
+    from powerwidget.tracking.store import utc_now
+
+    rows = db.audit_log(start, end)
+    rep = doc.Report(
+        title="PowerWidget audit trail",
+        subtitle=f"{start or 'start'} to {end or 'latest'}; {len(rows)} entries",
+        status=None,
+        generated_utc=utc_now(),
+        blocks=(
+            doc.Table(
+                ("When (UTC)", "Who", "Host", "Action", "Record"),
+                tuple(
+                    (
+                        r["at"],
+                        r["actor"],
+                        r["host"],
+                        r["action"],
+                        f"{r['tbl']} {r['row_id'] or ''}",
+                    )
+                    for r in rows
+                ),
+            ),
+        ),
+        branding=branding(cfg),
+    )
+    return publish(
+        db,
+        cfg,
+        rep,
+        kind="audit",
+        subject="audit",
+        template="export",
+        when=utc_now(),
+        instrument="all",
+        formats=("html", "pdf"),
+    )

@@ -29,3 +29,7 @@ All notable changes are listed here. The format follows
   rebaseline events, Levey-Jennings charts, Westgard rules (ported from
   PSFWidget), trend reports, overdue checks, lookup of the power at a date,
   and bundles to move results between machines.
+- M4: local web interface (`powerwidget gui`, 127.0.0.1 only) with the pages
+  Data, Sessions, Trends (interactive LJ chart, PNG and CSV download),
+  Lookup, Instruments (spec limits and meter data saved as a new profile
+  version), and Events & audit (events, approvals, audit trail).

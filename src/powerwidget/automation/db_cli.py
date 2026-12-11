@@ -295,56 +295,28 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 # ------------------------------------------------------------------ reports and exports (M2/M3)
 def cmd_report(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     """Issue a session or trend report (REP-01, REP-02)."""
+    from powerwidget.api import issue_session_report, issue_trend_report
     from powerwidget.exports import parse_day
-    from powerwidget.report.publish import publish
-    from powerwidget.report.session import build_session_report, session_json
-    from powerwidget.report.trend import build_trend_report
-    from powerwidget.tracking.store import utc_now
 
     cfg = config_of(args)
     formats = tuple(f.strip() for f in args.format.split(","))
     with open_db(args, cfg) as db:
         if args.report_command == "session":
-            s = db.session(args.session)
-            rep, _ = build_session_report(db, cfg, args.session)
-            pub = publish(
-                db,
-                cfg,
-                rep,
-                kind="session",
-                subject=f"{s.instrument}/{s.id}",
-                template="session_report",
-                when=s.start,
-                instrument=s.instrument,
-                session=s.id,
-                formats=formats,
-                extra={"json": session_json(db, cfg, s.id)},
-            )
+            pub, status = issue_session_report(db, cfg, args.session, formats)
         else:
-            profile = cfg.profile(args.instrument)
-            rep, _ = build_trend_report(
+            pub, status = issue_trend_report(
                 db,
                 cfg,
-                profile.id,
+                args.instrument,
                 laser=args.laser,
                 start=parse_day(args.start),
                 end=parse_day(args.end),
-            )
-            subject = profile.id + (f"/{args.laser}" if args.laser else "")
-            pub = publish(
-                db,
-                cfg,
-                rep,
-                kind="trend",
-                subject=subject,
-                template="trend_report",
-                when=utc_now(),
-                instrument=profile.id,
-                laser=args.laser,
                 formats=formats,
             )
-    status = rep.status.value if rep.status else "-"
-    print(f"Report {pub.report_id} (issue {pub.version}), status {status}:", file=out)
+    print(
+        f"Report {pub.report_id} (issue {pub.version}), status {status.value if status else '-'}:",
+        file=out,
+    )
     for p in pub.files.values():
         print(f"  {p}", file=out)
     return 0
@@ -352,18 +324,13 @@ def cmd_report(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
 
 def cmd_export(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     """Export readings and metrics as CSV or XLSX (REP-04)."""
+    from powerwidget.api import export_base
     from powerwidget.exports import export_tables, parse_day
-    from powerwidget.report.paths import render, token_values
-    from powerwidget.tracking.store import utc_now
 
     cfg = config_of(args)
     profile = cfg.profile(args.instrument)
     lasers = [profile.laser(x).id for x in args.laser] if args.laser else None
-    if args.output:
-        base = Path(args.output)
-    else:
-        values = token_values(instrument=profile.id, when=utc_now(), kind="export")
-        base = render(cfg.settings.templates["export"], cfg.settings.output_root, values)
+    base = Path(args.output) if args.output else export_base(cfg, profile.id)
     with open_db(args, cfg) as db:
         written = export_tables(
             db,
@@ -437,64 +404,18 @@ def cmd_reports(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
 
 def cmd_audit(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     """Export the audit trail for a date range (QA-06)."""
-    import csv
-
+    from powerwidget.api import issue_audit_report, write_audit_csv
     from powerwidget.exports import parse_day
 
     cfg = config_of(args)
+    start, end = parse_day(args.start), parse_day(args.end)
     with open_db(args, cfg) as db:
-        rows = db.audit_log(parse_day(args.start), parse_day(args.end))
+        rows = db.audit_log(start, end)
         if args.output:
-            path = Path(args.output)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("w", newline="", encoding="utf-8") as fh:
-                w = csv.DictWriter(
-                    fh,
-                    fieldnames=["id", "at", "actor", "host", "action", "tbl", "row_id", "details"],
-                )
-                w.writeheader()
-                w.writerows(rows)
+            path = write_audit_csv(rows, Path(args.output))
             print(f"Wrote {len(rows)} entries to {path}", file=out)
         if args.report:
-            from powerwidget.report import document as doc
-            from powerwidget.report.publish import publish
-            from powerwidget.report.session import branding
-            from powerwidget.tracking.store import utc_now
-
-            rep = doc.Report(
-                title="PowerWidget audit trail",
-                subtitle=f"{args.start or 'start'} to {args.end or 'latest'}; {len(rows)} entries",
-                status=None,
-                generated_utc=utc_now(),
-                blocks=(
-                    doc.Table(
-                        ("When (UTC)", "Who", "Host", "Action", "Record"),
-                        tuple(
-                            (
-                                r["at"],
-                                r["actor"],
-                                r["host"],
-                                r["action"],
-                                f"{r['tbl']} {r['row_id'] or ''}",
-                            )
-                            for r in rows
-                        ),
-                    ),
-                ),
-                branding=branding(cfg),
-            )
-            pub = publish(
-                db,
-                cfg,
-                rep,
-                kind="audit",
-                subject="audit",
-                template="export",
-                when=utc_now(),
-                instrument="all",
-                formats=("html", "pdf"),
-            )
-            print(f"Wrote {pub.main}", file=out)
+            print(f"Wrote {issue_audit_report(db, cfg, start, end).main}", file=out)
         if not args.output and not args.report:
             for r in rows:
                 print(
