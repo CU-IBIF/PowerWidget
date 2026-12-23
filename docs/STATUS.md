@@ -54,5 +54,8 @@ short-term stability is at the limit of what these captures can show.
 - Which set point the spec minimum applies to: today every measured set point is compared with it, so a laser measured at several set points would FAIL at the low ones
 - Spec limits per laser (Q6) and calibration date of the S170C (MDA-04); both can be entered on the Instruments page
 - Watch folder, output and backup locations on the network (Q10)
-- Consent to keep the 2026-12-07 golden files in the public repository
 - Approval of the method (status is `draft`), the planning documents, and the validation protocols; usability dry run (NFR-07)
+
+## Decided
+
+- 2026-12-23: the facility agreed to keep the 2026-12-07 LSM 980 golden files in the public repository.
