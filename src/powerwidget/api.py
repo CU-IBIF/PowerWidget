@@ -25,6 +25,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+from powerwidget.io.values import at_or_before, wall_time
 from powerwidget.report.document import Status
 from powerwidget.report.publish import Published
 from powerwidget.settings import Config, load_config
@@ -53,10 +54,6 @@ class Lookup:
     method: str | None
 
 
-def _cmp(t: datetime) -> datetime:
-    return t.astimezone(UTC).replace(tzinfo=None) if t.tzinfo is not None else t
-
-
 def lookup(
     db: Database,
     cfg: Config,
@@ -68,14 +65,15 @@ def lookup(
     """The latest valid power on or before ``at`` (default: now), or ``None``.
 
     With no ``set_point``, the laser's only (or highest) recorded set point
-    is used. Excluded sessions and lasers are skipped.
+    is used. Excluded sessions and lasers are skipped. A naive ``at`` is
+    wall-clock time in the instrument's zone.
     """
     profile = cfg.profile(instrument)
     lid = profile.laser(re.sub(r"\s*nm$", "", laser.strip())).id
     excluded = db.exclusions()
     best = None
     for s in db.sessions(instrument):
-        if at is not None and _cmp(s.start) > _cmp(at):
+        if at is not None and not at_or_before(s.start, at, profile.timezone):
             continue
         if (s.id, None) in excluded or (s.id, lid) in excluded:
             continue
@@ -244,7 +242,7 @@ def issue_session_report(
         kind="session",
         subject=f"{s.instrument}/{s.id}",
         template="session_report",
-        when=s.start,
+        when=wall_time(s.start, s.timezone),
         instrument=s.instrument,
         session=s.id,
         formats=formats,
@@ -287,12 +285,21 @@ def issue_trend_report(
 
 
 def export_base(cfg: Config, instrument: str) -> Path:
-    """Default export file name (without extension) from the ``export`` template."""
+    """Default export file name (without extension) from the ``export`` template.
+
+    A free name is used, so an earlier export is never overwritten (REP-05).
+    """
+    from powerwidget.exports import EXPORT_ENDINGS
     from powerwidget.report.paths import render, token_values
     from powerwidget.tracking.store import utc_now
 
     values = token_values(instrument=instrument, when=utc_now(), kind="export")
-    return render(cfg.settings.templates["export"], cfg.settings.output_root, values)
+    base = render(cfg.settings.templates["export"], cfg.settings.output_root, values)
+    free, n = base, 1
+    while any(free.with_name(free.name + end).exists() for end in EXPORT_ENDINGS):
+        n += 1
+        free = base.with_name(f"{base.name}_{n}")
+    return free
 
 
 AUDIT_COLUMNS = ("id", "at", "actor", "host", "action", "tbl", "row_id", "details")

@@ -18,19 +18,23 @@ but take no part in limits or rules (TRK-08).
 
 from __future__ import annotations
 
+import contextlib
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
-from powerwidget.profiles import Profile
+from powerwidget.io.values import at_or_before
+from powerwidget.profiles import Laser, Profile
 from powerwidget.tracking.metrics import METRICS
 from powerwidget.tracking.store import Database, Event, MetricValue
 from powerwidget.tracking.westgard import evaluate, parse_rules, severity
 
 MIN_BASELINE = 5
 DAYS_PER_MONTH = 30.4375
+#: An SD below this fraction of the mean is rounding error: the values are identical.
+MIN_RELATIVE_SD = 1e-9
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,8 @@ class Segment:
     n_needed: int
     mean: float | None = None
     sd: float | None = None
+    baseline_span: tuple[datetime, datetime] | None = None
+    """Start of the first and last session the limits come from."""
 
     @property
     def has_limits(self) -> bool:
@@ -146,9 +152,22 @@ def _naive(t: datetime) -> datetime:
     return t.astimezone(UTC).replace(tzinfo=None) if t.tzinfo is not None else t
 
 
+def _laser(profile: Profile, laser: str) -> Laser | None:
+    """A laser of the profile, or ``None`` for one that was removed from it since."""
+    return next((x for x in profile.lasers if x.id == laser), None)
+
+
+def _limits(values: list[float]) -> tuple[float, float]:
+    """Mean and sample SD; the SD of values that differ only by rounding is 0."""
+    arr = np.array(values)
+    mean, sd = float(arr.mean()), float(arr.std(ddof=1))
+    return mean, sd if sd > MIN_RELATIVE_SD * abs(mean) else 0.0
+
+
 def spec_limit(profile: Profile, laser: str, metric: str) -> float | None:
     """The lower spec limit of a metric, when the profile has one (TRK-09)."""
-    spec = profile.laser(laser).spec_min_mw
+    found = _laser(profile, laser)
+    spec = found.spec_min_mw if found else None
     if spec is None:
         return None
     if metric == "power_mw":
@@ -167,10 +186,11 @@ def build_series(db: Database, profile: Profile, key: Key) -> Series:
     rebaselines = [e for e in events if e.rebaseline]
     exclusions = db.exclusions()
     tracking = profile.tracking
-    target = profile.laser(key.laser).targets.get(key.metric)
+    known = _laser(profile, key.laser)
+    target = known.targets.get(key.metric) if known else None
 
     def segment_of(t: datetime) -> int:
-        return sum(1 for e in rebaselines if _naive(e.occurred_at) <= _naive(t))
+        return sum(1 for e in rebaselines if at_or_before(e.occurred_at, t, profile.timezone))
 
     points = []
     for v in values:
@@ -192,11 +212,13 @@ def build_series(db: Database, profile: Profile, key: Key) -> Series:
         if target is not None:
             seg.state, seg.mean, seg.sd = "target", target[0], target[1]
         elif len(base) >= n_needed:
-            arr = np.array([p.value for p in base])
-            seg.state, seg.mean, seg.sd = "established", float(arr.mean()), float(arr.std(ddof=1))
+            seg.state = "established"
+            seg.mean, seg.sd = _limits([p.value for p in base])
         elif len(base) >= MIN_BASELINE and tracking.provisional:
-            arr = np.array([p.value for p in base])
-            seg.state, seg.mean, seg.sd = "provisional", float(arr.mean()), float(arr.std(ddof=1))
+            seg.state = "provisional"
+            seg.mean, seg.sd = _limits([p.value for p in base])
+        if seg.state in ("established", "provisional"):
+            seg.baseline_span = (base[0].start, base[-1].start)
         segments.append(seg)
         if seg.has_limits and seg.sd:
             assert seg.mean is not None
@@ -240,7 +262,8 @@ def trend(series: Series, n: int) -> Trend | None:
         last_fit = slope * days[-1] + intercept
         if last_fit > limit:
             d = (limit - intercept) / slope
-            crossing = pts[0].start + timedelta(days=float(d))
+            with contextlib.suppress(OverflowError):  # practically flat: never reached
+                crossing = pts[0].start + timedelta(days=float(d))
     return Trend(len(pts), pct, crossing, limit)
 
 

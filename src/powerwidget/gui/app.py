@@ -139,6 +139,8 @@ def page_data(cfg: Config, db: Database, instrument: str) -> None:
         "Sessions new / updated",
         f"{len(summary.sessions_created)} / {len(summary.sessions_updated)}",
     )
+    for e in summary.errors:
+        st.error(e)
     for w in summary.warnings:
         st.warning(w)
     for f in summary.rejected:

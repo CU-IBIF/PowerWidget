@@ -130,7 +130,7 @@ operating system calls `powerwidget run` every few minutes
 A bad file or a missing folder is logged and reported; it never stops the
 run. Each run writes a summary to `output/_powerwidget/runs/` and a line to
 `output/_powerwidget/powerwidget.log`. `output/status/<instrument>_ALERT.txt`
-exists exactly when a latest session FAILs or a run had errors, so a
+exists exactly when a latest session FAILs or the latest run of a job had errors, so a
 monitoring script or the QA suite can watch for it.
 
 ## Backups

@@ -6,13 +6,13 @@ so a chart looks the same on screen and in the PDF.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 import altair as alt
 import pandas as pd
 
-from powerwidget.io.values import zone
+from powerwidget.io.values import wall_time
 from powerwidget.report import figures as fig
 from powerwidget.tracking.control import Series
 from powerwidget.tracking.store import Database
@@ -23,13 +23,6 @@ SEVERITY_LABEL = {
     "rejection": "rejection",
     "none": "no rules (baseline)",
 }
-
-
-def shown(t: datetime, tz: str | None) -> datetime:
-    """A stored time as a naive local time for display."""
-    if t.tzinfo is None:
-        return t
-    return (t.astimezone(zone(tz)) if tz else t).replace(tzinfo=None)
 
 
 def series_frame(
@@ -43,7 +36,7 @@ def series_frame(
     seg = {s.index: s for s in series.segments}
     rows: list[dict[str, Any]] = []
     for p in series.points:
-        when = shown(p.start, tz)
+        when = wall_time(p.start, tz)
         if (start and when.date() < start) or (end and when.date() > end):
             continue
         s = seg[p.segment]
@@ -129,7 +122,7 @@ def lj_altair(series: Series, frame: pd.DataFrame, tz: str | None = None) -> Any
         ev = pd.DataFrame(
             [
                 {
-                    "date": shown(e.occurred_at, tz),
+                    "date": wall_time(e.occurred_at, tz),
                     "event": f"{e.kind}: {e.description}"
                     + (" (new baseline)" if e.rebaseline else ""),
                 }

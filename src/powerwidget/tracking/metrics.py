@@ -8,6 +8,7 @@ and has no set point.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from powerwidget.sessions import LaserResult, Session
@@ -112,5 +113,7 @@ def laser_metric_rows(lr: LaserResult) -> list[MetricRow]:
 
 
 def session_metric_rows(session: Session) -> list[MetricRow]:
-    """All metric rows of a session."""
-    return [row for lr in session.lasers for row in laser_metric_rows(lr)]
+    """All metric rows of a session; values that are not finite numbers are left out."""
+    return [
+        row for lr in session.lasers for row in laser_metric_rows(lr) if math.isfinite(row.value)
+    ]

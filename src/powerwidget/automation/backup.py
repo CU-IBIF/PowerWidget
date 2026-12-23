@@ -18,6 +18,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 from powerwidget.ingest import sha256_of
 
@@ -42,6 +43,11 @@ class Backup:
     """Older backups removed by retention."""
 
 
+def _read_only(path: Path) -> sqlite3.Connection:
+    """Open a database read-only; characters such as ``#`` and ``%`` in the path are quoted."""
+    return sqlite3.connect(f"file:{quote(str(path), safe='/:' + chr(92))}?mode=ro", uri=True)
+
+
 def backup_name(database: Path, when: datetime) -> str:
     """Return the file name of a backup of ``database`` made at ``when``."""
     return f"{database.stem}_{when:%Y%m%dT%H%M%SZ}.sqlite"
@@ -55,7 +61,7 @@ def verify(path: Path) -> str:
     BackupError
         If the copy is damaged or its recorded hash does not match.
     """
-    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    connection = _read_only(path)
     try:
         (result,) = connection.execute("PRAGMA integrity_check").fetchone()
     except sqlite3.DatabaseError as exc:
@@ -77,16 +83,19 @@ def backup_database(database: Path, folder: Path, keep: int, now: datetime) -> B
     Raises
     ------
     BackupError
-        If the database is missing, or the copy does not verify (the copy is
-        then removed so a damaged file is never mistaken for a backup).
+        If ``keep`` is less than 1, the database is missing, or the copy does
+        not verify (the copy is then removed so a damaged file is never
+        mistaken for a backup).
     """
+    if keep < 1:
+        raise BackupError(f"at least 1 backup must be kept, not {keep}")
     if not database.is_file():
         raise BackupError(f"no database at {database} to back up")
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / backup_name(database, now)
     temporary = target.with_suffix(".partial")
     temporary.unlink(missing_ok=True)
-    source = sqlite3.connect(f"file:{database.resolve()}?mode=ro", uri=True)
+    source = _read_only(database.resolve())
     copy = sqlite3.connect(temporary)
     try:
         source.backup(copy)  # consistent even while the database is open elsewhere
@@ -235,7 +244,7 @@ def restore_check(backup: Path, *, against: Path | None = None) -> RestoreCheck:
                 except Exception as exc:  # report every unreadable session
                     differences.append(f"session {session_id} cannot be rebuilt: {exc}")
     if against is not None:
-        live = sqlite3.connect(f"file:{against.resolve()}?mode=ro", uri=True)
+        live = _read_only(against.resolve())
         try:
             live_counts = _counts(live)
             live_keys = {

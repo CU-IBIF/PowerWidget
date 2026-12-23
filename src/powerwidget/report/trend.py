@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, datetime
 
+from powerwidget.io.values import wall_time
 from powerwidget.report import document as doc
 from powerwidget.report.figures import lj_chart
 from powerwidget.report.session import branding, fmt, when
@@ -23,17 +24,17 @@ from powerwidget.tracking.metrics import METRICS
 from powerwidget.tracking.store import Database, utc_now
 
 
-def _in_range(t: datetime, start: date | None, end: date | None) -> bool:
-    d = t.date()
+def _in_range(t: datetime, start: date | None, end: date | None, tz: str | None) -> bool:
+    d = wall_time(t, tz).date()  # the date at the instrument, not in UTC
     return (start is None or d >= start) and (end is None or d <= end)
 
 
-def crop(series: Series, start: date | None, end: date | None) -> Series:
+def crop(series: Series, start: date | None, end: date | None, tz: str | None) -> Series:
     """A copy of ``series`` showing only points and events in the date range."""
     return replace(
         series,
-        points=[p for p in series.points if _in_range(p.start, start, end)],
-        events=[e for e in series.events if _in_range(e.occurred_at, start, end)],
+        points=[p for p in series.points if _in_range(p.start, start, end, tz)],
+        events=[e for e in series.events if _in_range(e.occurred_at, start, end, tz)],
     )
 
 
@@ -52,8 +53,9 @@ def build_trend_report(
     if laser is not None:
         laser = profile.laser(laser).id
     series = [s for s in all_series(db, profile) if laser is None or s.key.laser == laser]
-    shown = [c for c in (crop(s, start, end) for s in series) if c.points]
-    sessions = [s for s in db.sessions(instrument) if _in_range(s.start, start, end)]
+    tz = profile.timezone
+    shown = [c for c in (crop(s, start, end, tz) for s in series) if c.points]
+    sessions = [s for s in db.sessions(instrument) if _in_range(s.start, start, end, tz)]
     blocks: list[doc.Block] = []
     status = doc.Status.NOT_EVALUATED
     if sessions:
@@ -159,7 +161,7 @@ def build_trend_report(
     events = [
         e
         for e in db.events(instrument)
-        if _in_range(e.occurred_at, start, end) and (laser is None or e.laser in (None, laser))
+        if _in_range(e.occurred_at, start, end, tz) and (laser is None or e.laser in (None, laser))
     ]
     blocks += [doc.Heading("Events")]
     blocks.append(
@@ -167,7 +169,7 @@ def build_trend_report(
             ("Date", "Laser", "Kind", "Description", "New baseline", "Entered by"),
             tuple(
                 (
-                    f"{e.occurred_at:%Y-%m-%d}",
+                    f"{wall_time(e.occurred_at, tz):%Y-%m-%d}",
                     e.laser or "all",
                     e.kind,
                     e.description,

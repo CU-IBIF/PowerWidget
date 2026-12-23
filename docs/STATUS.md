@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-11 · version 0.0.1.dev0 · milestones **M1 to M5 implemented** (development branch); facility steps of M5 open
+Updated 2026-12-23 · version 0.0.1.dev0 · milestones **M1 to M5 implemented**; facility steps of M5 open
 
 ## Implemented
 
@@ -15,7 +15,7 @@ Updated 2026-12-11 · version 0.0.1.dev0 · milestones **M1 to M5 implemented** 
 | Web interface | `powerwidget gui` on 127.0.0.1: Data, Sessions, Trends (interactive LJ chart, PNG/CSV), Lookup, Instruments, Events & audit; operator name for every change | UI-01, UI-03, UI-05, UI-06, NFR-11 |
 | Automation and GLP | `automation.yaml` watch folders and schedules; `powerwidget run` with locking, state, run summaries, reports, alerts; verified backups with retention and restore check; `selftest` IQ/OQ record | AUT-01 … AUT-06, QA-05 |
 | Packaging | Windows and Linux program (PyInstaller; `config/` created on first run and kept on upgrade); release workflow with self-tests on three platforms; licence check | NFR-04, NFR-09 |
-| Engineering | CI on Windows, macOS, Linux × Python 3.12 / 3.13; ruff, mypy strict, 294 tests, coverage 92 %, traceability check | NFR-05, NFR-08 |
+| Engineering | CI on Linux with Python 3.13 for pull requests, and by hand on Windows, macOS, Linux × Python 3.12 / 3.13; ruff, mypy strict, 314 tests, coverage 92 %, traceability check | NFR-05, NFR-08 |
 
 Not covered by tests yet: IMP-11 (Excel input, Could), NFR-03 (performance,
 below), NFR-07 (usability dry run with an operator), QA-07 (records
@@ -25,7 +25,7 @@ released with each version: the release workflow attaches them).
 
 `python tools/benchmark.py` on the 4-core cloud VM used for development:
 a trend report of 8 lasers over 3 years renders in 2 s (limit 30 s);
-ingesting 500 files of 10 000 readings takes 74 s (limit 60 s on a 4-core,
+ingesting 500 files of 10 000 readings takes 72 to 74 s (limit 60 s on a 4-core,
 16 GB workstation). The PM400 files of the LSM 980 have 99 readings, so a
 real folder ingests far faster; the limit is for the largest files. Measure
 on the LSM 980 PC; if it is still over, reading files in parallel is the
@@ -51,6 +51,7 @@ short-term stability is at the limit of what these captures can show.
 - Time zone of the LSM 980 PC (Q13)
 - Meaning of OPM header fields `100 ms` and `None` (Q14)
 - 561 nm laser on the LSM 980 (Q15)
+- Which set point the spec minimum applies to: today every measured set point is compared with it, so a laser measured at several set points would FAIL at the low ones
 - Spec limits per laser (Q6) and calibration date of the S170C (MDA-04); both can be entered on the Instruments page
 - Watch folder, output and backup locations on the network (Q10)
 - Consent to keep the 2026-12-07 golden files in the public repository

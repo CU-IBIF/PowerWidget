@@ -23,7 +23,9 @@ from pathlib import Path
 from typing import Any
 
 from powerwidget.__about__ import __version__
+from powerwidget.errors import ConfigError
 from powerwidget.ingest import ingest, sha256_of
+from powerwidget.io.values import wall_time
 from powerwidget.settings import Config
 from powerwidget.tracking.store import Database, parse_time
 
@@ -39,12 +41,17 @@ METRIC_COLUMNS = (
 )  # fmt: skip
 
 
+EXPORT_ENDINGS = ("_readings.csv", "_metrics.csv", ".xlsx")
+"""What :func:`export_tables` adds to the base name."""
+
+
 def _selected(db: Database, instrument: str, start: date | None, end: date | None) -> list[Any]:
-    return [
-        s
-        for s in db.sessions(instrument)
-        if (start is None or s.start.date() >= start) and (end is None or s.start.date() <= end)
-    ]
+    out = []
+    for s in db.sessions(instrument):
+        day = wall_time(s.start, s.timezone).date()
+        if (start is None or day >= start) and (end is None or day <= end):
+            out.append(s)
+    return out
 
 
 def table_rows(
@@ -229,11 +236,16 @@ def export_bundle(db: Database, folder: Path, instrument: str | None = None) -> 
 
 
 def import_bundle(db: Database, cfg: Config, folder: Path) -> dict[str, int]:
-    """Load a bundle written by :func:`export_bundle`; returns counts."""
+    """Load a bundle written by :func:`export_bundle`; returns counts.
+
+    Importing the same bundle again adds nothing. Files this configuration
+    refuses are counted as rejected and the rest of the bundle is loaded.
+    """
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("format") != "powerwidget-bundle" or manifest.get("version") != 1:
-        raise ValueError(f"{folder}: not a PowerWidget bundle (version 1)")
-    counts = {"files": 0, "duplicates": 0, "events": 0, "exclusions": 0, "metadata": 0}
+        raise ConfigError(f"{folder}: not a PowerWidget bundle (version 1)")
+    kinds = ("files", "duplicates", "rejected", "events", "exclusions", "metadata")
+    counts = dict.fromkeys(kinds, 0)
     by_sha: dict[str, int] = {}
     for entry in manifest["sessions"]:
         paths = []
@@ -245,24 +257,34 @@ def import_bundle(db: Database, cfg: Config, folder: Path) -> dict[str, int]:
         summary = ingest(db, cfg, paths, instrument=entry["instrument"], method_id=entry["method"])
         counts["files"] += summary.count("loaded")
         counts["duplicates"] += summary.count("duplicate")
+        counts["rejected"] += len(summary.rejected)
         for f in entry["files"]:
             fid = db.has_file(f["sha256"])
+            if fid is None:
+                continue
             row = db.conn.execute(
                 "SELECT session_id FROM session_files WHERE file_id = ?", (fid,)
             ).fetchone()
             by_sha[f["sha256"]] = int(row[0])
-        if not entry["files"]:
+        sid = next((by_sha[f["sha256"]] for f in entry["files"] if f["sha256"] in by_sha), None)
+        if sid is None:
             continue
-        sid = by_sha[entry["files"][0]["sha256"]]
+        have = {(h["laser"], h["action"], h["reason"]) for h in db.exclusion_history(sid)}
         for x in entry["exclusions"]:
+            reason = f"{x['reason']} (by {x['entered_by']}, {x['entered_at']}; imported)"
+            if (x["laser"], x["action"], reason) in have:
+                continue
             db.set_excluded(
                 sid,
                 x["action"] == "exclude",
-                f"{x['reason']} (by {x['entered_by']}, {x['entered_at']}; imported)",
+                reason,
                 laser=x["laser"],
             )
             counts["exclusions"] += 1
+        current = db.metadata(sid)
         for fld, v in entry["metadata"].items():
+            if fld in current and current[fld][:2] == (v["value"], "user"):
+                continue
             db.add_metadata(sid, fld, v["value"], "user")
             counts["metadata"] += 1
     existing = {
@@ -285,4 +307,9 @@ def import_bundle(db: Database, cfg: Config, folder: Path) -> dict[str, int]:
 
 def parse_day(text: str | None) -> date | None:
     """A ``YYYY-MM-DD`` option value."""
-    return None if not text else datetime.strptime(text, "%Y-%m-%d").date()
+    if not text:
+        return None
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        raise ConfigError(f"expected a date YYYY-MM-DD, found {text!r}") from None

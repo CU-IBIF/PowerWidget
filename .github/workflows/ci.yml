@@ -1,8 +1,12 @@
 name: CI
 
+# To save Actions minutes, pull requests are tested on Linux with Python 3.13
+# only, and nothing runs after a merge. Started by hand (Actions > CI > Run
+# workflow), the tests run on Windows, macOS, and Linux with Python 3.12 and
+# 3.13, and the ready-to-run program is built. Do so before every release:
+# pull requests do not show problems that occur only on Windows.
+
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -30,6 +34,8 @@ jobs:
         run: powerwidget check-config --config config
       - name: No strong-copyleft dependencies (NFR-09)
         run: python tools/check_licenses.py --list
+      - name: Traceability matrix is up to date (VV_PLAN §4)
+        run: python tools/build_traceability.py --check
 
   test:
     name: Test (${{ matrix.os }}, py${{ matrix.python }})
@@ -37,8 +43,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]  # NFR-04
-        python: ["3.12", "3.13"]
+        # By hand: every platform of NFR-04.
+        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        python: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["3.12", "3.13"]') || fromJSON('["3.13"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

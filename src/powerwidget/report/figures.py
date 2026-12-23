@@ -99,11 +99,11 @@ def lj_chart(series: Series) -> bytes:
     shaded = provisional = False
     for i, seg in enumerate(series.segments):
         x0, x1 = seg_bounds[i], seg_bounds[i + 1]
-        members = [p for p in pts if p.segment == seg.index and p.excluded is None]
-        base = members[: seg.n_baseline]
-        if seg.state in ("established", "provisional") and base:
-            bx0 = _naive(base[0].start) - pad / 2
-            bx1 = _naive(base[-1].start) + pad / 2
+        if seg.baseline_span is not None:
+            # From the segment, not the points: a date range may hide baseline sessions.
+            bx0 = _naive(seg.baseline_span[0]) - pad / 2
+            bx1 = _naive(seg.baseline_span[1]) + pad / 2
+        if seg.baseline_span is not None and bx1 > xmin and bx0 < xmax:
             ax.axvspan(_x(bx0), _x(bx1), color=BASELINE_SHADE, zorder=0, lw=0)
             shaded = True
         if seg.has_limits:

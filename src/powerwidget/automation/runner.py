@@ -6,22 +6,24 @@ run``. State is kept in ``<output root>/_powerwidget/``, as in PSFWidget:
 
 * ``state.json``: when each job last ran, and every file already handled
   (by path, size, and modification time), so unchanged files are not read
-  again every run. Files are also recognised by SHA-256 in the database, so
-  a file is never ingested twice (AUT-02).
+  again every run. A refused file is tried again when the configuration has
+  changed, and a file that could not be opened or archived at every run.
+  Files are also recognised by SHA-256 in the database, so a file is never ingested twice (AUT-02).
 * ``runs/<time>_<job>.json``: a summary of each run (AUT-03).
 * ``powerwidget.log``: a running log.
 * ``run.lock``: present while a run is in progress, so two runs never overlap.
 
 After every run, ``status/<instrument>_STATUS.json`` is rewritten and
 ``<instrument>_ALERT.txt`` exists exactly when something needs attention: a
-FAIL or Westgard rejection in a latest session, or an error in the run
-(AUT-05). The structure follows PSFWidget's ``automation/runner.py``
+FAIL or Westgard rejection in a latest session, or an error in the latest run
+of any job (AUT-05). The structure follows PSFWidget's ``automation/runner.py``
 (commit 44e3689).
 """
 
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import logging
 import os
@@ -124,6 +126,7 @@ def load_state(cfg: Config, now: datetime) -> dict[str, Any]:
     state.setdefault("created", now.isoformat())
     state.setdefault("jobs", {})
     state.setdefault("files", {})
+    state.setdefault("last_runs", {})
     return state
 
 
@@ -138,6 +141,27 @@ def save_state(cfg: Config, state: dict[str, Any]) -> None:
 
 def _file_key(path: Path, stat: os.stat_result) -> str:
     return f"{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}"
+
+
+def config_fingerprint(cfg: Config, auto: Automation) -> str:
+    """Changes when any configuration file that decides whether a file is accepted does."""
+    parts = [
+        auto.sha256,
+        cfg.settings.sha256,
+        *sorted(x.sha256 for x in cfg.mappings.values()),
+        *sorted(x.sha256 for x in cfg.profiles.values()),
+        *sorted(x.sha256 for x in cfg.methods.values()),
+    ]
+    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+
+
+def _handled(state: dict[str, Any], key: str, fingerprint: str) -> bool:
+    """Whether a file needs no further attempt with this configuration."""
+    done = state["files"].get(key)
+    if done is None:
+        return False
+    outcome, _, tried_with = str(done).partition(":")
+    return outcome not in ("rejected", "unassigned") or tried_with == fingerprint
 
 
 class _Lock:
@@ -156,7 +180,10 @@ class _Lock:
                 raise RunLockedError(f"another run has held {self.path} since {taken.isoformat()}")
             log.warning("removing stale lock %s from %s", self.path, taken.isoformat())
             self.path.unlink()
-        handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        try:
+            handle = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:  # another run took it since the check above
+            raise RunLockedError(f"another run has just taken {self.path}") from None
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
             json.dump(
                 {"since": self.now.isoformat(), "pid": os.getpid(), "host": socket.gethostname()},
@@ -223,6 +250,7 @@ def run_ingest(
 
     wall = time.time()
     touched: set[int] = set()
+    fingerprint = config_fingerprint(cfg, auto)
     for watch in auto.watch:
         try:
             files = list(candidates(watch))
@@ -238,7 +266,7 @@ def run_ingest(
                 summary.error(str(path), str(exc))
                 continue
             key = _file_key(path, st)
-            if key in state["files"]:
+            if _handled(state, key, fingerprint):
                 continue
             if wall - st.st_mtime < watch.settle_seconds:
                 summary.skipped.append({"file": str(path), "reason": "still being written"})
@@ -247,7 +275,8 @@ def run_ingest(
                 inst = assign_instrument(path, watch, cfg)
             except Exception as exc:  # a file that cannot be read is reported, not fatal
                 summary.error(str(path), str(exc))
-                state["files"][key] = "unassigned"
+                if not isinstance(exc, OSError):  # else try again at the next run
+                    state["files"][key] = f"unassigned:{fingerprint}"
                 continue
             groups.setdefault(inst, []).append(path)
             keys[path.resolve()] = key
@@ -258,7 +287,11 @@ def run_ingest(
                 summary.error(f"{watch.folder} ({inst})", f"{type(exc).__name__}: {exc}")
                 continue
             for f in result.files:
-                state["files"][keys.get(Path(f.path).resolve(), str(f.path))] = f.status
+                if not f.retry and not result.errors:
+                    key = keys.get(Path(f.path).resolve(), str(f.path))
+                    state["files"][key] = (
+                        f"{f.status}:{fingerprint}" if f.status == "rejected" else f.status
+                    )
                 entry: dict[str, Any] = {"file": f.path, "instrument": inst, "result": f.status}
                 if f.session_id is not None:
                     entry["session"] = f.session_id
@@ -266,6 +299,8 @@ def run_ingest(
                     summary.error(f.path, f.reason)
                 else:
                     summary.ingested.append(entry)
+            for e in result.errors:
+                summary.error(f"{watch.folder} ({inst})", e)
             for w in result.warnings:
                 log.warning("%s: %s", inst, w)
             touched.update(result.sessions_created + result.sessions_updated)
@@ -362,6 +397,7 @@ def run_due(
                         log.error(traceback.format_exc())
                     summary.finished_utc = datetime.now(UTC).replace(microsecond=0)
                     state["jobs"][job] = now.isoformat()
+                    state["last_runs"][job] = summary.brief()
                     _write_summary(folder, summary)
                     log.info(
                         "run %s finished: %d file(s), %d report(s), %d error(s)",
@@ -373,7 +409,16 @@ def run_due(
                     summaries.append(summary)
                 save_state(cfg, state)
                 if summaries:
-                    _write_status(db, cfg, now, summaries)
+                    # The latest run of every job, so that a failed nightly backup is
+                    # not cleared from the alert by the next ingest a few minutes later.
+                    ran = {s.job for s in summaries}
+                    latest = [
+                        state["last_runs"][job]
+                        for job in JOBS
+                        if job in state["last_runs"]
+                        and (job in ran or auto.schedule(job).kind != "off")
+                    ]
+                    _write_status(db, cfg, now, latest)
     finally:
         log.removeHandler(handler)
         handler.close()
@@ -390,9 +435,11 @@ def _write_summary(folder: Path, summary: RunSummary) -> Path:
     return path
 
 
-def _write_status(db: Database, cfg: Config, now: datetime, runs: list[RunSummary]) -> None:
+def _write_status(
+    db: Database, cfg: Config, now: datetime, last_runs: list[dict[str, Any]]
+) -> None:
     from powerwidget.api import write_status
 
     folder = cfg.settings.output_root / "status"
     for inst in sorted(cfg.profiles):
-        write_status(db, cfg, inst, folder, now=now, last_runs=[r.brief() for r in runs])
+        write_status(db, cfg, inst, folder, now=now, last_runs=last_runs)

@@ -208,7 +208,11 @@ def build_session_report(
             secs = _seconds(readings)
             if any(x is None for x in secs):
                 continue
-            drift_m = metrics.get((laser.id, readings[0].set_point), {}).get("drift_pct_per_min")
+            sp = readings[0].set_point
+            if sp is None:  # then the metrics are stored under the method's set point, if any
+                known = s.lasers.get(laser.id, {}).get("set_points", [])
+                sp = known[0] if len(known) == 1 else None
+            drift_m = metrics.get((laser.id, sp), {}).get("drift_pct_per_min")
             figs.append(
                 doc.Figure(
                     stability(

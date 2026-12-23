@@ -69,7 +69,7 @@ def cmd_backup(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
             print("Restore check passed" if check.passed else "Restore check FAILED", file=out)
             return 0 if check.passed else 1
         folder = Path(args.folder) if args.folder else cfg.settings.backup_dir
-        keep = args.keep or load_automation(cfg).backup_keep
+        keep = load_automation(cfg).backup_keep if args.keep is None else args.keep
         b = backup_database(cfg.settings.database, folder, keep, datetime.now(UTC))
     except BackupError as exc:
         print(f"Backup error: {exc}", file=err)

@@ -40,6 +40,8 @@ class FileOutcome:
     status: str  # loaded, duplicate, rejected
     reason: str = ""
     session_id: int | None = None
+    retry: bool = False
+    """Rejected for a passing cause (locked file, network), not for its content."""
 
 
 @dataclass
@@ -51,6 +53,8 @@ class IngestSummary:
     sessions_created: list[int] = field(default_factory=list)
     sessions_updated: list[int] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    """Sessions that could not be computed; the next ingest tries them again."""
 
     def count(self, status: str) -> int:
         """Number of files with this outcome."""
@@ -70,6 +74,7 @@ class IngestSummary:
             f"{len(self.sessions_updated)} updated"
         ]
         out += [f"REJECTED {f.path}: {f.reason}" for f in self.rejected]
+        out += [f"ERROR: {e}" for e in self.errors]
         out += [f"WARNING: {w}" for w in self.warnings]
         return out
 
@@ -84,6 +89,7 @@ class IngestSummary:
             "sessions_created": self.sessions_created,
             "sessions_updated": self.sessions_updated,
             "warnings": self.warnings,
+            "errors": self.errors,
         }
 
 
@@ -212,9 +218,7 @@ def compute_session(db: Database, cfg: Config, session_id: int, reason: str) -> 
         )
     # Sensor change since the previous session (MDA-07).
     serials = session.sensor_serials
-    earlier = [
-        s for s in db.sessions(profile.id) if s.id != session_id and s.start < session.start
-    ]
+    earlier = [s for s in db.sessions(profile.id, end=session.start) if s.id != session_id]
     if earlier and serials:
         before = db.metadata(earlier[-1].id).get("sensor_serial", (None, "", ""))[0]
         if before and before not in serials:
@@ -298,7 +302,7 @@ def ingest(
             mapping = cfg.mappings[wanted] if wanted else detect_mapping(path, cfg.mappings)
             cap = read_file(path, mapping, timezone=profile.timezone)
             if cap.source.sha256 != sha:
-                raise FileRejected(str(path), "the file changed while it was being read")
+                raise OSError("the file changed while it was being read")
             if any(c.source.sha256 == sha for _, c, _ in staged):
                 summary.files.append(
                     FileOutcome(str(path), "duplicate", "same file twice in batch")
@@ -309,7 +313,10 @@ def ingest(
         except FileRejected as exc:
             summary.files.append(FileOutcome(str(path), "rejected", rejection_text(exc)))
         except (OSError, UnicodeError, ValueError) as exc:  # NFR-05: never stop the batch
-            summary.files.append(FileOutcome(str(path), "rejected", f"cannot read: {exc}"))
+            retry = isinstance(exc, OSError)
+            summary.files.append(
+                FileOutcome(str(path), "rejected", f"cannot read: {exc}", retry=retry)
+            )
     staged.sort(key=lambda s: (s[1].measured_at or datetime.min.replace(tzinfo=UTC), s[0].name))
     for path, cap, ids in staged:
         assert cap.measured_at is not None
@@ -318,7 +325,9 @@ def ingest(
             if cfg.settings.archive:
                 archived = archive_file(path, cap.source.sha256, db.path)
         except OSError as exc:
-            summary.files.append(FileOutcome(str(path), "rejected", f"archive failed: {exc}"))
+            summary.files.append(
+                FileOutcome(str(path), "rejected", f"archive failed: {exc}", retry=True)
+            )
             continue
         with db.transaction():
             fid = db.add_file(
@@ -331,8 +340,18 @@ def ingest(
             db.link_file(sid, fid)
         touched[sid] = None
         summary.files.append(FileOutcome(str(path), "loaded", session_id=sid))
+    # Also sessions an interrupted earlier run stored but did not compute.
+    touched.update(dict.fromkeys(db.uncomputed_sessions(profile.id)))
     for sid in touched:
-        compute_session(db, cfg, sid, reason="files added")
+        try:
+            compute_session(db, cfg, sid, reason="files added")
+        except Exception as exc:  # the other sessions are still computed (NFR-05)
+            summary.errors.append(
+                f"session {sid} could not be computed: {type(exc).__name__}: {exc}"
+            )
+            if sid in summary.sessions_created:
+                summary.sessions_created.remove(sid)
+            continue
         if sid not in summary.sessions_created:
             summary.sessions_updated.append(sid)
         for w in db.session(sid).warnings:

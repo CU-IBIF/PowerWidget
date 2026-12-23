@@ -532,7 +532,7 @@ def main(
     except FileRejected as exc:
         print(f"REFUSED {exc}", file=err)
         return 1
-    except (ConfigError, FileNotFoundError, KeyError) as exc:
+    except (ConfigError, OSError, KeyError) as exc:
         msg = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
         print(f"ERROR: {msg}", file=err)
         return 2

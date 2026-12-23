@@ -437,6 +437,24 @@ class Database:
             out.append((int(r[0]), t))
         return out
 
+    def uncomputed_sessions(self, instrument: str) -> list[int]:
+        """Sessions that gained files after their last computation, or have none.
+
+        They remain when a run stops between storing files and computing. The
+        audit trail gives the order: its times are only to the second.
+        """
+        rows = self.conn.execute(
+            "SELECT s.id FROM sessions s "
+            "JOIN (SELECT row_id AS sid, MAX(id) AS at FROM audit_log "
+            "      WHERE tbl = 'session_files' GROUP BY row_id) f ON f.sid = s.id "
+            "LEFT JOIN (SELECT c.session_id AS sid, MAX(a.id) AS at FROM audit_log a "
+            "      JOIN computations c ON c.id = a.row_id "
+            "      WHERE a.tbl = 'computations' GROUP BY c.session_id) k ON k.sid = s.id "
+            "WHERE s.instrument = ? AND f.at > COALESCE(k.at, 0) ORDER BY s.id",
+            (instrument,),
+        ).fetchall()
+        return [int(r[0]) for r in rows]
+
     def add_computation(
         self,
         session_id: int,

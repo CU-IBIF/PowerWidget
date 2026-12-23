@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from powerwidget.api import latest_table, lookup, status_document, write_status
+from powerwidget.errors import ConfigError
 from powerwidget.exports import export_bundle, export_tables, import_bundle, parse_day
 from powerwidget.ingest import ingest
 from powerwidget.report.document import Status
@@ -165,6 +166,7 @@ def test_bundle_round_trip(history, tmp_path: Path) -> None:
         assert counts == {
             "files": 20,
             "duplicates": 0,
+            "rejected": 0,
             "events": 1,
             "exclusions": 1,
             "metadata": 1,
@@ -177,7 +179,7 @@ def test_bundle_round_trip(history, tmp_path: Path) -> None:
         again = import_bundle(other, cfg, tmp_path / "bundle")
         assert again["duplicates"] == 20 and again["events"] == 0
     (tmp_path / "bundle" / "manifest.json").write_text('{"format": "x"}')
-    with pytest.raises(ValueError, match="not a PowerWidget bundle"):
+    with pytest.raises(ConfigError, match="not a PowerWidget bundle"):
         import_bundle(db, cfg, tmp_path / "bundle")
 
 

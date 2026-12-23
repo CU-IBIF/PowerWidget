@@ -42,3 +42,28 @@ All notable changes are listed here. The format follows
 - Ready-to-run Windows and Linux program (PyInstaller), release workflow,
   licence check, NFR-03 benchmark, install guide, user manual, and release
   checklist. Faster ingest of large files.
+
+### Changed
+
+- Pull requests are tested on Linux with Python 3.13 only, and nothing runs
+  after a merge. The CI workflow started by hand tests every platform and
+  Python version. The traceability check is now part of CI.
+
+### Fixed
+
+- Sessions stored by an interrupted ingest are computed at the next one
+  instead of staying invisible.
+- Unattended runs try locked or unarchived files again, and refused files
+  again after a configuration change. A backup error stays in the alert file
+  until a backup succeeds.
+- Setting an instrument's time zone after its first sessions no longer stops
+  ingest; date ranges, lookups, report names, and new baselines use the date
+  at the instrument instead of the UTC date.
+- A laser removed from a profile, a nearly flat trend, identical baseline
+  values, and a linearity that cannot be computed no longer stop or distort
+  tracking. Charts of a date range shade the real baseline sessions.
+- Exports get a new name instead of replacing an earlier export of the day.
+- `backup --keep` refuses values below 1, and `run` and `backup` use the
+  database given with `--database`.
+- Importing a bundle twice adds nothing twice, and a refused file no longer
+  stops the import.

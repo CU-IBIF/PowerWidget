@@ -6,9 +6,12 @@ For each version (QA-07). Copy into the release pull request and tick.
 
 - [ ] All Must requirements due for this version have passing tests, and
       `python tools/build_traceability.py --check` passes.
-- [ ] CI is green on Windows, macOS, and Linux with Python 3.12 and 3.13
-      (lint, mypy, tests with coverage ≥ 85 %, configuration check, licence
-      check).
+- [ ] Run the *CI* workflow by hand (Actions → CI → Run workflow) on the
+      release branch; it is green on Windows, macOS, and Linux with Python
+      3.12 and 3.13 (lint, mypy, tests with coverage ≥ 85 %, configuration
+      check, licence check). Pull requests are tested only on Linux with
+      Python 3.13, to save Actions minutes, so they do not show problems that
+      occur only on Windows.
 - [ ] `src/powerwidget/__about__.py` has the new version; `CHANGELOG.md`
       moves *Unreleased* to the version and date, and notes any change to the
       database schema, configuration files, or status-file format.

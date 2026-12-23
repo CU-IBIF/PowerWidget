@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
@@ -23,10 +24,16 @@ from powerwidget.tracking.store import EVENT_KINDS, Database
 
 
 def config_of(args: argparse.Namespace) -> Config:
-    """The configuration folder from ``--config``, ``POWERWIDGET_CONFIG``, or ``./config``."""
+    """The configuration from ``--config``, ``POWERWIDGET_CONFIG``, or ``./config``.
+
+    ``--database`` replaces the database named in ``settings.yaml``.
+    """
     from powerwidget.settings import default_config_dir
 
-    return load_config(default_config_dir(args.config))
+    cfg = load_config(default_config_dir(args.config))
+    if getattr(args, "database", None):
+        cfg = replace(cfg, settings=replace(cfg.settings, database=Path(args.database)))
+    return cfg
 
 
 def operator_of(args: argparse.Namespace) -> str:
@@ -40,8 +47,7 @@ def operator_of(args: argparse.Namespace) -> str:
 
 def open_db(args: argparse.Namespace, cfg: Config) -> Database:
     """Open the database for this command."""
-    path = Path(args.database) if getattr(args, "database", None) else cfg.settings.database
-    return Database(path, operator_of(args))
+    return Database(cfg.settings.database, operator_of(args))
 
 
 def local(t: datetime, tz: str | None) -> str:
@@ -77,7 +83,7 @@ def cmd_ingest(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         )
     for line in summary.lines():
         print(line, file=out)
-    return 1 if summary.rejected else 0
+    return 1 if summary.rejected or summary.errors else 0
 
 
 def cmd_sessions(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
@@ -360,6 +366,7 @@ def cmd_bundle(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         else:
             counts = import_bundle(db, cfg, Path(args.folder))
             print(", ".join(f"{k}: {v}" for k, v in counts.items()), file=out)
+            return 1 if counts["rejected"] else 0
     return 0
 
 
@@ -443,7 +450,10 @@ def cmd_lookup(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
                     file=out,
                 )
             return 0
-        at = datetime.fromisoformat(args.at) if args.at else None
+        try:
+            at = datetime.fromisoformat(args.at) if args.at else None
+        except ValueError:
+            raise ConfigError(f"--at: expected YYYY-MM-DD[THH:MM], found {args.at!r}") from None
         res = lookup(db, cfg, args.instrument, args.laser, args.set_point, at)
     if res is None:
         print("No valid measurement found", file=out)
