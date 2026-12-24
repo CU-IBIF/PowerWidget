@@ -1,0 +1,28 @@
+# PowerWidget unattended runs (AUT-01 … AUT-06). Operating-system schedulers
+# (Windows Task Scheduler, cron) call `powerwidget run` every few minutes;
+# each job below runs only when it is due. Paths (database, output_root,
+# backup_dir) are in settings.yaml. Relative folders are resolved against
+# the folder that contains config/.
+version: 1
+
+watch:
+  # Folder the LSM 980 PC saves its Optical Power Monitor exports to (to be
+  # confirmed by the facility, Q10).
+  - folder: incoming/lsm980
+    instrument: lsm980
+    patterns: ["*.csv"]
+    recursive: true
+    settle_seconds: 120     # a file must be unchanged this long before it is read
+
+schedule:
+  # Schedule words: "every 15 minutes", "daily 07:30", "weekly monday 07:30",
+  # "monthly 1 07:30", "cron 30 7 * * 1-5", or "off".
+  ingest: every 15 minutes
+  session_reports: true     # issue a session report for every new or changed session
+  trend_report: weekly monday 07:30
+  trend_days: 365           # period covered by the scheduled trend report
+  backup: daily 02:00
+  low_priority: true        # scheduled runs lower their own process priority
+
+backup:
+  keep: 30                  # newest verified backups kept in backup_dir

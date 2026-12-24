@@ -20,9 +20,9 @@ configuration error.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
-import os
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict
@@ -44,7 +44,9 @@ DATA_SUFFIXES = {".csv", ".txt"}
 
 
 def _config_dir(arg: str | None) -> Path:
-    return Path(arg or os.environ.get("POWERWIDGET_CONFIG") or "config")
+    from powerwidget.settings import default_config_dir
+
+    return default_config_dir(arg)
 
 
 def _files(paths: Iterable[str]) -> list[Path]:
@@ -405,33 +407,26 @@ def cmd_method_sheet(args: argparse.Namespace, out: TextIO) -> int:
 
 # ---------------------------------------------------------------- check-config
 def cmd_check_config(args: argparse.Namespace, out: TextIO) -> int:
-    """Load all configuration and check cross-references."""
-    cfg = _config_dir(args.config)
-    if not cfg.is_dir():
-        raise ConfigError(f"{cfg}: configuration folder not found")
-    mappings = load_mappings(cfg)
-    profiles = load_profiles(cfg)
-    methods = load_methods(cfg)
-    problems = []
-    for p in profiles.values():
-        if p.mapping and p.mapping not in mappings:
-            problems.append(f"{p.source}: mapping {p.mapping!r} not found")
-    for m in methods.values():
-        prof = profiles.get(m.instrument)
-        if prof is None:
-            problems.append(f"{m.source}: instrument {m.instrument!r} has no profile")
-            continue
-        for step in m.lasers:
-            try:
-                prof.laser(step.laser)
-            except KeyError:
-                problems.append(f"{m.source}: laser {step.laser!r} is not in profile {prof.id}")
+    """Load all configuration and check cross-references (AUT-04)."""
+    from powerwidget.settings import load_config
+
+    cfg = load_config(_config_dir(args.config))
+    problems = cfg.problems()
     print(
-        f"Mappings:    {', '.join(f'{k} v{v.version}' for k, v in sorted(mappings.items()))}",
+        f"Mappings:    {', '.join(f'{k} v{v.version}' for k, v in sorted(cfg.mappings.items()))}",
         file=out,
     )
-    print(f"Instruments: {', '.join(sorted(profiles)) or 'none'}", file=out)
-    print(f"Methods:     {', '.join(m.label for m in methods.values()) or 'none'}", file=out)
+    print(f"Instruments: {', '.join(sorted(cfg.profiles)) or 'none'}", file=out)
+    print(f"Methods:     {', '.join(m.label for m in cfg.methods.values()) or 'none'}", file=out)
+    print(f"Settings:    {cfg.settings.source}; database {cfg.settings.database}", file=out)
+    from powerwidget.automation.config import load_automation
+
+    auto = load_automation(cfg)
+    print(
+        f"Automation:  {auto.source}; {len(auto.watch)} watch folder(s); ingest "
+        f"{auto.ingest.text}, trend report {auto.trend_report.text}, backup {auto.backup.text}",
+        file=out,
+    )
     for problem in problems:
         print(f"PROBLEM: {problem}", file=out)
     return 1 if problems else 0
@@ -477,17 +472,56 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("check-config", help="load and cross-check mappings, profiles, and methods")
     config_arg(p)
+
+    from powerwidget.automation import db_cli
+
+    db_cli.register(sub)
+    db_cli.register_reports(sub)
+    from powerwidget.automation import ops_cli
+
+    ops_cli.register_ops(sub)
+    p = sub.add_parser("gui", help="open the web interface (this computer only)")
+    p.add_argument("--config", help="configuration folder (default: ./config)")
+    p.add_argument("--port", type=int, default=8501)
+    p.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    p.set_defaults(func=cmd_gui)
     return parser
+
+
+def cmd_gui(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    """Open the web interface (UI-01)."""
+    from powerwidget.gui.launch import ADDRESS, launch
+    from powerwidget.settings import load_config
+
+    config = _config_dir(args.config)
+    load_config(config)  # fail here, with a clear message, if the configuration is broken
+    print(f"PowerWidget web interface on http://{ADDRESS}:{args.port} (Ctrl+C to stop)", file=out)
+    return launch(config, args.port, open_browser=not args.no_browser)
+
+
+def safe_console() -> None:
+    """Never fail on a character the console cannot show (e.g. ≤ or · on a cp1252 console)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):  # a closed stream
+                reconfigure(errors="replace")
 
 
 def main(
     argv: Sequence[str] | None = None, out: TextIO | None = None, err: TextIO | None = None
 ) -> int:
     """Run the CLI; returns the exit status."""
+    if out is None or err is None:
+        safe_console()
     out = out or sys.stdout
     err = err or sys.stderr
+    if argv is None and len(sys.argv) == 1 and getattr(sys, "frozen", False):
+        argv = ["gui"]  # the packaged program opens the web interface when double-clicked
     args = build_parser().parse_args(argv)
     try:
+        if hasattr(args, "func"):
+            return int(args.func(args, out, err))
         if args.command == "inspect":
             return cmd_inspect(args, out)
         if args.command == "summarize":
@@ -498,9 +532,10 @@ def main(
     except FileRejected as exc:
         print(f"REFUSED {exc}", file=err)
         return 1
-    except (ConfigError, FileNotFoundError) as exc:
-        print(f"ERROR: {exc}", file=err)
+    except (ConfigError, OSError, KeyError) as exc:
+        msg = exc.args[0] if isinstance(exc, KeyError) and exc.args else exc
+        print(f"ERROR: {msg}", file=err)
         return 2
-    except PowerWidgetError as exc:  # pragma: no cover - other errors are subclasses above
+    except PowerWidgetError as exc:
         print(f"ERROR: {exc}", file=err)
         return 2

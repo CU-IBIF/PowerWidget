@@ -92,6 +92,20 @@ def combine_time(value: datetime, day: date | None) -> datetime:
     return value
 
 
+def wall_time(t: datetime, tz: str | None) -> datetime:
+    """``t`` as naive wall-clock time in zone ``tz``; naive times are local already."""
+    if t.tzinfo is None:
+        return t
+    return (t.astimezone(zone(tz)) if tz else t).replace(tzinfo=None)
+
+
+def at_or_before(a: datetime, b: datetime, tz: str | None) -> bool:
+    """Whether ``a`` is at or before ``b``; a naive time is wall-clock time in zone ``tz``."""
+    if a.tzinfo is not None and b.tzinfo is not None:
+        return a <= b
+    return wall_time(a, tz) <= wall_time(b, tz)
+
+
 def zone(name: str) -> ZoneInfo:
     """Return the IANA time zone ``name``, or raise :class:`ConfigError`."""
     try:
